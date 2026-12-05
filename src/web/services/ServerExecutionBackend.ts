@@ -13,6 +13,7 @@ import type {
   ExecutionBackendCapabilities,
 } from './ExecutionBackend';
 import { NospaceSocketClient, type SocketFactory } from './NospaceSocketClient';
+import { BACKEND_CAPABILITIES } from './backendCapabilities';
 import {
   tryFormatNospaceErrorJson,
   tryParseNospaceErrors,
@@ -64,12 +65,8 @@ export class ServerExecutionBackend implements ExecutionBackend {
     | null = null;
   private connectionCallback: ((state: ConnectionState) => void) | null = null;
 
-  static capabilities: ExecutionBackendCapabilities = {
-    supportsInteractiveStdin: true,
-    supportsCompile: true,
-    supportsLanguageSubsetForRun: true,
-    requiresServer: true,
-  };
+  static capabilities: ExecutionBackendCapabilities =
+    BACKEND_CAPABILITIES.websocket;
 
   constructor(
     socketFactory: SocketFactory = defaultSocketFactory,

@@ -3,13 +3,27 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { CompileOptions } from '../../web/components/execution/CompileOptions';
 import { Provider, createStore } from 'jotai';
 import { compileOptionsAtom } from '../../web/stores/optionsAtom';
+import type { CompileOptionChoices } from '../../web/services/backendCapabilities';
 import '@testing-library/jest-dom';
+
+/** テスト用の選択肢。指定した項目だけ差し替える */
+function choicesWith(
+  overrides: Partial<CompileOptionChoices> = {}
+): CompileOptionChoices {
+  return {
+    languages: ['standard'],
+    targets: ['ws', 'mnemonic'],
+    stdExtensions: ['debug', 'alloc'],
+    optPasses: ['all'],
+    ...overrides,
+  };
+}
 
 describe('CompileOptions', () => {
   it('Language セレクターが表示される', () => {
     render(
       <Provider>
-        <CompileOptions />
+        <CompileOptions choices={choicesWith()} />
       </Provider>
     );
 
@@ -22,7 +36,7 @@ describe('CompileOptions', () => {
   it('Target セレクターが表示される', () => {
     render(
       <Provider>
-        <CompileOptions />
+        <CompileOptions choices={choicesWith()} />
       </Provider>
     );
 
@@ -32,13 +46,11 @@ describe('CompileOptions', () => {
   });
 
   it('Language セレクターに指定した全てのオプションが含まれる', () => {
-    const testLanguageOptions = [
-      { value: 'standard' as const, label: 'Standard' },
-      { value: 'min' as const, label: 'Minimal' },
-    ];
     render(
       <Provider>
-        <CompileOptions languageOptions={testLanguageOptions} />
+        <CompileOptions
+          choices={choicesWith({ languages: ['standard', 'min'] })}
+        />
       </Provider>
     );
 
@@ -50,14 +62,11 @@ describe('CompileOptions', () => {
   });
 
   it('Target セレクターに指定した全てのオプションが含まれる', () => {
-    const testTargetOptions = [
-      { value: 'ws' as const, label: 'WS' },
-      { value: 'mnemonic' as const, label: 'Mnemonic' },
-      { value: 'ex-ws' as const, label: 'Extended' },
-    ];
     render(
       <Provider>
-        <CompileOptions targetOptions={testTargetOptions} />
+        <CompileOptions
+          choices={choicesWith({ targets: ['ws', 'mnemonic', 'ex-ws'] })}
+        />
       </Provider>
     );
 
@@ -69,7 +78,7 @@ describe('CompileOptions', () => {
   it('Language を変更できる', () => {
     render(
       <Provider>
-        <CompileOptions />
+        <CompileOptions choices={choicesWith()} />
       </Provider>
     );
 
@@ -83,7 +92,7 @@ describe('CompileOptions', () => {
   it('Target を変更できる', () => {
     render(
       <Provider>
-        <CompileOptions />
+        <CompileOptions choices={choicesWith()} />
       </Provider>
     );
 
@@ -96,7 +105,9 @@ describe('CompileOptions', () => {
     it('stdExtensions チェックボックスが表示される', () => {
       render(
         <Provider>
-          <CompileOptions stdExtensionOptions={['debug', 'alloc']} />
+          <CompileOptions
+            choices={choicesWith({ stdExtensions: ['debug', 'alloc'] })}
+          />
         </Provider>
       );
 
@@ -108,7 +119,9 @@ describe('CompileOptions', () => {
       const store = createStore();
       render(
         <Provider store={store}>
-          <CompileOptions stdExtensionOptions={['debug', 'alloc']} />
+          <CompileOptions
+            choices={choicesWith({ stdExtensions: ['debug', 'alloc'] })}
+          />
         </Provider>
       );
 
@@ -133,7 +146,9 @@ describe('CompileOptions', () => {
 
       render(
         <Provider store={store}>
-          <CompileOptions stdExtensionOptions={['debug', 'alloc']} />
+          <CompileOptions
+            choices={choicesWith({ stdExtensions: ['debug', 'alloc'] })}
+          />
         </Provider>
       );
 
@@ -147,20 +162,22 @@ describe('CompileOptions', () => {
       expect(options.stdExtensions).not.toContain('debug');
     });
 
-    it('props で stdExtensionOptions を注入できる', () => {
+    it('choices の stdExtensions が表示される', () => {
       render(
         <Provider>
-          <CompileOptions stdExtensionOptions={['custom-ext']} />
+          <CompileOptions
+            choices={choicesWith({ stdExtensions: ['custom-ext'] })}
+          />
         </Provider>
       );
 
       expect(screen.getByLabelText('custom-ext')).toBeInTheDocument();
     });
 
-    it('stdExtensionOptions が空配列の場合はセクションが表示されない', () => {
+    it('choices の stdExtensions が空配列の場合はセクションが表示されない', () => {
       render(
         <Provider>
-          <CompileOptions stdExtensionOptions={[]} />
+          <CompileOptions choices={choicesWith({ stdExtensions: [] })} />
         </Provider>
       );
 
@@ -169,10 +186,12 @@ describe('CompileOptions', () => {
   });
 
   describe('Opt Passes', () => {
-    it('optPassOptions チェックボックスが表示される', () => {
+    it('optPasses のチェックボックスが表示される', () => {
       render(
         <Provider>
-          <CompileOptions optPassOptions={['all', 'condition-opt']} />
+          <CompileOptions
+            choices={choicesWith({ optPasses: ['all', 'condition-opt'] })}
+          />
         </Provider>
       );
 
@@ -194,7 +213,9 @@ describe('CompileOptions', () => {
       });
       render(
         <Provider store={store}>
-          <CompileOptions optPassOptions={['all', 'condition-opt']} />
+          <CompileOptions
+            choices={choicesWith({ optPasses: ['all', 'condition-opt'] })}
+          />
         </Provider>
       );
 
@@ -219,7 +240,9 @@ describe('CompileOptions', () => {
 
       render(
         <Provider store={store}>
-          <CompileOptions optPassOptions={['all', 'condition-opt']} />
+          <CompileOptions
+            choices={choicesWith({ optPasses: ['all', 'condition-opt'] })}
+          />
         </Provider>
       );
 
@@ -233,10 +256,12 @@ describe('CompileOptions', () => {
       expect(options.optPasses).not.toContain('all');
     });
 
-    it('props で optPassOptions を注入できる', () => {
+    it('choices の optPasses が表示される', () => {
       render(
         <Provider>
-          <CompileOptions optPassOptions={['custom-pass']} />
+          <CompileOptions
+            choices={choicesWith({ optPasses: ['custom-pass'] })}
+          />
         </Provider>
       );
 
@@ -245,14 +270,72 @@ describe('CompileOptions', () => {
       expect(screen.getByLabelText('custom-pass')).toBeInTheDocument();
     });
 
-    it('optPassOptions が空配列の場合はセクションが表示されない', () => {
+    it('choices の optPasses が空配列の場合はセクションが表示されない', () => {
       render(
         <Provider>
-          <CompileOptions optPassOptions={[]} />
+          <CompileOptions choices={choicesWith({ optPasses: [] })} />
         </Provider>
       );
 
       expect(screen.queryByText('Optimization:')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('選択肢にない値（実効値の表示）', () => {
+    it('選択肢にない language / target は選択肢の先頭を表示し、atom は書き換えない', () => {
+      const store = createStore();
+      store.set(compileOptionsAtom, {
+        language: 'min',
+        target: 'ex-ws',
+        stdExtensions: [],
+        optPasses: [],
+      });
+      render(
+        <Provider store={store}>
+          <CompileOptions choices={choicesWith()} />
+        </Provider>
+      );
+
+      expect(
+        (screen.getByLabelText(/Language:/i) as HTMLSelectElement).value
+      ).toBe('standard');
+      expect(
+        (screen.getByLabelText(/Target:/i) as HTMLSelectElement).value
+      ).toBe('ws');
+      expect(store.get(compileOptionsAtom).language).toBe('min');
+      expect(store.get(compileOptionsAtom).target).toBe('ex-ws');
+    });
+
+    it('選択肢にない optPasses を持つ状態で Language を変えても、optPasses は保存される（回帰）', () => {
+      // 以前は表示用の実効値を基に保存し、選択肢にない値（websocket での optPasses）が消えていた
+      const store = createStore();
+      store.set(compileOptionsAtom, {
+        language: 'standard',
+        target: 'ws',
+        stdExtensions: ['alloc'],
+        optPasses: ['all'],
+      });
+      render(
+        <Provider store={store}>
+          <CompileOptions
+            choices={choicesWith({
+              languages: ['standard', 'min'],
+              optPasses: [],
+            })}
+          />
+        </Provider>
+      );
+
+      fireEvent.change(screen.getByLabelText(/Language:/i), {
+        target: { value: 'min' },
+      });
+
+      expect(store.get(compileOptionsAtom)).toEqual({
+        language: 'min',
+        target: 'ws',
+        stdExtensions: ['alloc'],
+        optPasses: ['all'],
+      });
     });
   });
 });

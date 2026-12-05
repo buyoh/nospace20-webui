@@ -11,7 +11,14 @@ import {
   outputEntriesAtom,
   exitCodeAtom,
   backendStateAtom,
+  backendCompileChoicesAtom,
+  compileOptionChoicesAtom,
 } from '../../web/stores/executionAtom';
+import { flavorAtom } from '../../web/stores/flavorAtom';
+import {
+  DEFAULT_COMPILE_OPTION_CHOICES,
+  type CompileOptionChoices,
+} from '../../web/services/backendCapabilities';
 import {
   compileOutputAtom,
   compileStatusAtom,
@@ -127,6 +134,17 @@ class FakeExecutionBackend implements ExecutionBackend {
   /** テストヘルパー: compileErrors コールバックをトリガー */
   triggerCompileErrors(errors: any[]): void {
     this.compileErrorsCallback?.(errors);
+  }
+}
+
+/** コンパイルオプションの選択肢を提供する Fake backend */
+class FakeBackendWithChoices extends FakeExecutionBackend {
+  constructor(private readonly choices: CompileOptionChoices) {
+    super();
+  }
+
+  getCompileOptionChoices(): CompileOptionChoices {
+    return this.choices;
   }
 }
 
@@ -617,6 +635,99 @@ describe('useExecutionBackend', () => {
       // 上限以内に収まり、最新の出力が残る
       expect(body.length).toBeLessThanOrEqual(10);
       expect('0123456789'.endsWith(body.slice(-1))).toBe(true);
+    });
+  });
+
+  // ─── コンパイルオプションの選択肢 ───────────────────────────────────
+
+  describe('コンパイルオプションの選択肢（回帰）', () => {
+    // 以前は CompileOptions がマウント時に一度だけ選択肢を求めており、WASM の初期化前に
+    // マウントされるとフォールバックの選択肢のまま固定されていた
+    const fetched: CompileOptionChoices = {
+      languages: ['standard', 'min', 'ws'],
+      targets: ['ws', 'mnemonic', 'ex-ws', 'json'],
+      stdExtensions: ['debug', 'alloc'],
+      optPasses: ['all'],
+    };
+
+    it('init 完了後に backend の選択肢が compileOptionChoicesAtom に反映される', async () => {
+      const { store, wrapper } = createTestWrapper();
+      store.set(flavorAtom, 'wasm');
+      const backend = new FakeBackendWithChoices(fetched);
+
+      expect(store.get(compileOptionChoicesAtom)).toEqual(
+        DEFAULT_COMPILE_OPTION_CHOICES.wasm
+      );
+      renderHook(() => useExecutionBackend('wasm', async () => backend), {
+        wrapper,
+      });
+
+      await waitFor(() =>
+        expect(store.get(compileOptionChoicesAtom)).toEqual(fetched)
+      );
+    });
+
+    it('flavor を切り替えると、選択肢を持たない backend では既定値に戻る', async () => {
+      const { store, wrapper } = createTestWrapper();
+      store.set(flavorAtom, 'wasm');
+      const first = new FakeBackendWithChoices(fetched);
+      const second = new FakeExecutionBackend();
+      const factory: BackendFactory = async (flavor) =>
+        flavor === 'wasm' ? first : second;
+
+      const { rerender, result } = renderHook(
+        ({ flavor }: { flavor: Flavor }) =>
+          useExecutionBackend(flavor, factory),
+        { wrapper, initialProps: { flavor: 'wasm' as Flavor } }
+      );
+      await waitFor(() =>
+        expect(store.get(compileOptionChoicesAtom)).toEqual(fetched)
+      );
+
+      act(() => {
+        store.set(flavorAtom, 'websocket');
+        rerender({ flavor: 'websocket' });
+      });
+      await waitFor(() =>
+        expect(result.current.backendRef.current).toBe(second)
+      );
+
+      expect(store.get(backendCompileChoicesAtom)).toBeNull();
+      expect(store.get(compileOptionChoicesAtom)).toEqual(
+        DEFAULT_COMPILE_OPTION_CHOICES.websocket
+      );
+    });
+
+    it('取得元と異なる flavor では、取得した選択肢を使わない', () => {
+      const { store } = createTestWrapper();
+      store.set(flavorAtom, 'websocket');
+      store.set(backendCompileChoicesAtom, {
+        flavor: 'wasm',
+        choices: fetched,
+      });
+
+      expect(store.get(compileOptionChoicesAtom)).toEqual(
+        DEFAULT_COMPILE_OPTION_CHOICES.websocket
+      );
+    });
+
+    it('初期化に失敗すると選択肢をクリアする', async () => {
+      const { store, wrapper } = createTestWrapper();
+      store.set(flavorAtom, 'wasm');
+      store.set(backendCompileChoicesAtom, {
+        flavor: 'wasm',
+        choices: fetched,
+      });
+      fakeBackend.initError = new Error('load failed');
+
+      renderHook(() => useExecutionBackend('wasm', backendFactory), {
+        wrapper,
+      });
+
+      await waitFor(() =>
+        expect(store.get(backendStateAtom).kind).toBe('error')
+      );
+      expect(store.get(backendCompileChoicesAtom)).toBeNull();
     });
   });
 });

@@ -3,7 +3,10 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { flavorAtom } from '../stores/flavorAtom';
 import { operationModeAtom } from '../stores/testEditorAtom';
 import { sourceCodeAtom } from '../stores/editorAtom';
-import { ExecutionOptions } from '../components/execution/ExecutionOptions';
+import {
+  ExecutionOptions,
+  type ExecutionOptionsVisibility,
+} from '../components/execution/ExecutionOptions';
 import { CompileOptions } from '../components/execution/CompileOptions';
 import { CompileOutputPanel } from '../components/execution/CompileOutputPanel';
 import { ExecutionControls } from '../components/execution/ExecutionControls';
@@ -75,6 +78,8 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
     compileStatus,
     backendState,
     retryBackend,
+    capabilities,
+    compileOptionChoices,
   } = useNospaceExecution(backendFactory);
 
   const isWasm = flavor === 'wasm';
@@ -134,6 +139,12 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
     handleCompile();
   };
 
+  // Run タブはコンパイル済みコードを batch で実行するため、入力モードは効果がなく表示しない
+  const runTabVisibility: ExecutionOptionsVisibility = {
+    inputMode: false,
+    stepLimits: capabilities.supportsStepLimits,
+  };
+
   const canRunCompiled =
     compileOutput !== null && compileOutput.target === 'ws';
 
@@ -184,7 +195,7 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
       ) : operationMode === 'compile' ? (
         <>
           {/* Compile タブ: コンパイルのみ */}
-          <CompileOptionsImpl />
+          <CompileOptionsImpl choices={compileOptionChoices} />
           {statusBar}
           <ExecutionControls
             isRunning={isRunning}
@@ -203,7 +214,7 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
       ) : operationMode === 'run' ? (
         <>
           {/* Run タブ: コンパイル済みコードの実行 */}
-          <ExecutionOptionsImpl />
+          <ExecutionOptionsImpl visibility={runTabVisibility} />
           {statusBar}
           <ExecutionControls
             isRunning={isRunning}

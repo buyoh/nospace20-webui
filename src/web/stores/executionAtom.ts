@@ -3,6 +3,12 @@ import type {
   ExecutionStatus,
   OutputEntry,
 } from '../../interfaces/NospaceTypes';
+import { flavorAtom, type Flavor } from './flavorAtom';
+import {
+  BACKEND_CAPABILITIES,
+  DEFAULT_COMPILE_OPTION_CHOICES,
+  type CompileOptionChoices,
+} from '../services/backendCapabilities';
 
 /** 現在の実行状態 */
 export const executionStatusAtom = atom<ExecutionStatus>('idle');
@@ -28,3 +34,26 @@ export type BackendState =
 
 /** 実行バックエンドの状態 */
 export const backendStateAtom = atom<BackendState>({ kind: 'initializing' });
+
+/** 現在の flavor の backend が対応する機能（flavor から静的に決まる） */
+export const backendCapabilitiesAtom = atom(
+  (get) => BACKEND_CAPABILITIES[get(flavorAtom)]
+);
+
+/** backend から取得したコンパイルオプションの選択肢と、その取得元の flavor。取得前は null */
+export const backendCompileChoicesAtom = atom<{
+  flavor: Flavor;
+  choices: CompileOptionChoices;
+} | null>(null);
+
+/**
+ * UI に表示するコンパイルオプションの選択肢（現在の flavor の取得結果がなければ既定値）。
+ * 取得元の flavor を比べ、flavor を切り替えた直後に旧 flavor の選択肢が見えないようにする。
+ */
+export const compileOptionChoicesAtom = atom((get) => {
+  const flavor = get(flavorAtom);
+  const fetched = get(backendCompileChoicesAtom);
+  return fetched?.flavor === flavor
+    ? fetched.choices
+    : DEFAULT_COMPILE_OPTION_CHOICES[flavor];
+});

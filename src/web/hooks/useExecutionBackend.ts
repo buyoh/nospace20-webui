@@ -8,6 +8,7 @@ import {
   outputEntriesAtom,
   exitCodeAtom,
   backendStateAtom,
+  backendCompileChoicesAtom,
 } from '../stores/executionAtom';
 import {
   compileOutputAtom,
@@ -78,6 +79,7 @@ export function useExecutionBackend(
   const setCurrentSessionId = useSetAtom(currentSessionIdAtom);
   const setExitCode = useSetAtom(exitCodeAtom);
   const setBackendState = useSetAtom(backendStateAtom);
+  const setBackendCompileChoices = useSetAtom(backendCompileChoicesAtom);
 
   const backendRef = useRef<ExecutionBackend | null>(null);
   /** コンパイル中のターゲット。null 以外の場合、stdout を compileOutputAtom にルーティングする */
@@ -117,6 +119,7 @@ export function useExecutionBackend(
       setExecutionStatus('idle');
       setCurrentSessionId(null);
       setCompileStatus(null);
+      setBackendCompileChoices(null);
       compileTargetRef.current = null;
       compileHadErrorRef.current = false;
       prevStatusRef.current = null;
@@ -200,6 +203,9 @@ export function useExecutionBackend(
         if (cancelled) return; // dispose は cleanup が行う
 
         backendRef.current = backend;
+        // backend が選択肢を提供する場合のみ設定する（提供しない場合は flavor の既定値が使われる）
+        const choices = backend.getCompileOptionChoices?.();
+        setBackendCompileChoices(choices ? { flavor, choices } : null);
         setBackendState({ kind: 'ready' });
       } catch (err) {
         if (cancelled) return;
@@ -211,6 +217,7 @@ export function useExecutionBackend(
         disposed = true;
         backend?.dispose();
         backend = null;
+        setBackendCompileChoices(null);
         setBackendState({ kind: 'error', message: toErrorMessage(err) });
       }
     })();
@@ -237,6 +244,7 @@ export function useExecutionBackend(
     setCurrentSessionId,
     setExitCode,
     setBackendState,
+    setBackendCompileChoices,
   ]);
 
   return {

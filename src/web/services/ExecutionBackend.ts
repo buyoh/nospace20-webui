@@ -7,6 +7,7 @@ import type {
   RunOptions,
 } from '../../interfaces/NospaceTypes';
 import type { NospaceErrorEntry } from '../libs/formatNospaceErrors';
+import type { CompileOptionChoices } from './backendCapabilities';
 
 /**
  * サーバとの接続状態。
@@ -84,18 +85,13 @@ export interface ExecutionBackend {
    * サーバ接続を持たない backend（WASM）は実装しない。
    */
   onConnectionChange?(callback: (state: ConnectionState) => void): void;
+
+  /**
+   * コンパイルオプションの選択肢を返す。init() 完了後に呼ぶ。
+   * 実装しない backend は DEFAULT_COMPILE_OPTION_CHOICES[flavor] を使う
+   */
+  getCompileOptionChoices?(): CompileOptionChoices;
 }
 
-/**
- * Query backend capabilities.
- */
-export interface ExecutionBackendCapabilities {
-  /** Supports interactive stdin */
-  supportsInteractiveStdin: boolean;
-  /** Supports compile */
-  supportsCompile: boolean;
-  /** Supports language subset selection for run */
-  supportsLanguageSubsetForRun: boolean;
-  /** Requires server connection */
-  requiresServer: boolean;
-}
+// 対応機能の型は、UI からも参照するため静的情報のモジュールに置く
+export type { ExecutionBackendCapabilities } from './backendCapabilities';

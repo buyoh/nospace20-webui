@@ -1,7 +1,6 @@
 import React from 'react';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtom } from 'jotai';
 import { executionOptionsAtom } from '../../stores/optionsAtom';
-import { flavorAtom } from '../../stores/flavorAtom';
 import { CollapsibleSection } from '../common/CollapsibleSection';
 import { Select } from '../common/Select';
 import { TextInput } from '../common/TextInput';
@@ -12,14 +11,28 @@ import {
 } from '../../libs/executionLimits';
 import './styles/ExecutionOptions.scss';
 
+/** ExecutionOptions に表示する項目（常に表示する項目は含まない） */
+export interface ExecutionOptionsVisibility {
+  /** Input Mode */
+  inputMode: boolean;
+  /** Step Budget / Max Total Steps */
+  stepLimits: boolean;
+}
+
+/** ExecutionOptions の Props */
+export interface ExecutionOptionsProps {
+  /** 表示する項目。backend の対応機能と、呼び出し元のタブで効果があるかから、コンテナが決める */
+  visibility: ExecutionOptionsVisibility;
+}
+
 /**
  * 実行オプション設定コンポーネント。
- * Flavor に応じて利用可能なオプションのみを表示する。
+ * visibility で指定された項目と、両 flavor 共通の項目を表示する。
  */
-export const ExecutionOptions: React.FC = () => {
+export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
+  visibility,
+}) => {
   const [options, setOptions] = useAtom(executionOptionsAtom);
-  const flavor = useAtomValue(flavorAtom);
-  const isWasm = flavor === 'wasm';
 
   return (
     <CollapsibleSection title="Execution Options" className="execution-options">
@@ -78,8 +91,8 @@ export const ExecutionOptions: React.FC = () => {
         </label>
       </div>
 
-      {/* Input Mode — WebSocket のみ（WASM は batch 固定） */}
-      {!isWasm && (
+      {/* Input Mode — 対話入力に対応し、かつ入力モードに効果がある場合のみ */}
+      {visibility.inputMode && (
         <div className="option-group">
           <label>
             <span>Input Mode:</span>
@@ -99,8 +112,8 @@ export const ExecutionOptions: React.FC = () => {
         </div>
       )}
 
-      {/* Step Budget — WASM のみ */}
-      {isWasm && (
+      {/* Step Budget — ステップ数の制限に対応する backend のみ */}
+      {visibility.stepLimits && (
         <div className="option-group">
           <label>
             <span>Step Budget:</span>
@@ -117,8 +130,8 @@ export const ExecutionOptions: React.FC = () => {
         </div>
       )}
 
-      {/* Max Total Steps — WASM のみ */}
-      {isWasm && (
+      {/* Max Total Steps — ステップ数の制限に対応する backend のみ */}
+      {visibility.stepLimits && (
         <div className="option-group">
           <label>
             <span>Max Total Steps:</span>

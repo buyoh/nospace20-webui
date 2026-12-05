@@ -5,12 +5,19 @@ import type {
   ExecutionStatus,
   OutputEntry,
   CompileOptions,
+  CompileTarget,
+  LanguageSubset,
   RunOptions,
 } from '../../interfaces/NospaceTypes';
 import type {
   ExecutionBackend,
   ExecutionBackendCapabilities,
 } from './ExecutionBackend';
+import {
+  BACKEND_CAPABILITIES,
+  DEFAULT_COMPILE_OPTION_CHOICES,
+  type CompileOptionChoices,
+} from './backendCapabilities';
 import {
   formatErrorEntries,
   isNospaceErrorResult,
@@ -98,12 +105,7 @@ export class WasmExecutionBackend implements ExecutionBackend {
     this.loader = loader;
   }
 
-  static capabilities: ExecutionBackendCapabilities = {
-    supportsInteractiveStdin: false,
-    supportsCompile: true,
-    supportsLanguageSubsetForRun: false,
-    requiresServer: false,
-  };
+  static capabilities: ExecutionBackendCapabilities = BACKEND_CAPABILITIES.wasm;
 
   async init(): Promise<void> {
     await this.loader.initNospace20Wasm();
@@ -112,6 +114,29 @@ export class WasmExecutionBackend implements ExecutionBackend {
 
   isReady(): boolean {
     return this.ready;
+  }
+
+  /**
+   * 注入された loader の WASM モジュールの getOptions() から選択肢を組み立てる。
+   *
+   * BUG FIX: 以前は CompileOptions コンポーネントがグローバルな loader を直接参照し、マウント時に
+   * 一度だけ選択肢を求めていた。WASM の初期化前にマウントされるとフォールバックの選択肢のまま固定され、
+   * 注入した loader も迂回していた。解決策として、選択肢の取得を backend に移し、
+   * useExecutionBackend が init() 完了後に atom へ設定する。
+   * 取得に失敗した場合は既定の選択肢を返す。
+   */
+  getCompileOptionChoices(): CompileOptionChoices {
+    try {
+      const opts = this.loader.getNospace20().getOptions();
+      return {
+        languages: opts.languageStds.map((v: string) => v as LanguageSubset),
+        targets: opts.compileTargets.map((v: string) => v as CompileTarget),
+        stdExtensions: [...opts.stdExtensions],
+        optPasses: [...opts.optPasses],
+      };
+    } catch {
+      return DEFAULT_COMPILE_OPTION_CHOICES.wasm;
+    }
   }
 
   run(code: string, options: RunOptions, stdinData?: string): void {

@@ -61,6 +61,7 @@ const fakeLoader: Nospace20Loader = {
 };
 
 import { WasmExecutionBackend } from '../../web/services/WasmExecutionBackend';
+import { DEFAULT_COMPILE_OPTION_CHOICES } from '../../web/services/backendCapabilities';
 
 // crypto.randomUUID polyfill for test
 if (!globalThis.crypto?.randomUUID) {
@@ -704,6 +705,48 @@ describe('WasmExecutionBackend', () => {
           .find((e) => e.data.startsWith('[Trace]'));
         expect(traceEntry).toBeUndefined();
       });
+    });
+  });
+
+  describe('getCompileOptionChoices', () => {
+    /** getOptions() だけを持つ loader を作る */
+    function loaderWithOptions(getOptions: () => any): Nospace20Loader {
+      return {
+        initNospace20Wasm: async () => {},
+        getNospace20: () => ({ getOptions }),
+      };
+    }
+
+    it('注入された loader の getOptions() の値から選択肢を返す', async () => {
+      const b = new WasmExecutionBackend(
+        loaderWithOptions(() => ({
+          languageStds: ['standard', 'min'],
+          compileTargets: ['ws', 'ex-ws'],
+          stdExtensions: ['alloc'],
+          optPasses: ['all', 'dead-code'],
+        }))
+      );
+      await b.init();
+
+      expect(b.getCompileOptionChoices()).toEqual({
+        languages: ['standard', 'min'],
+        targets: ['ws', 'ex-ws'],
+        stdExtensions: ['alloc'],
+        optPasses: ['all', 'dead-code'],
+      });
+    });
+
+    it('getOptions() が例外を投げた場合は既定の選択肢を返す', async () => {
+      const b = new WasmExecutionBackend(
+        loaderWithOptions(() => {
+          throw new Error('not available');
+        })
+      );
+      await b.init();
+
+      expect(b.getCompileOptionChoices()).toEqual(
+        DEFAULT_COMPILE_OPTION_CHOICES.wasm
+      );
     });
   });
 });

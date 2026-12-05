@@ -355,7 +355,12 @@ describe('useNospaceExecution', () => {
       const { store, wrapper } = createTestWrapper();
       store.set(sourceCodeAtom, 'print "test"');
       store.set(executionStatusAtom, 'idle');
-      store.set(compileOptionsAtom, { language: 'standard', target: 'ws' });
+      store.set(compileOptionsAtom, {
+        language: 'standard',
+        target: 'ws',
+        stdExtensions: [],
+        optPasses: [],
+      });
 
       const { result } = renderHook(() => useNospaceExecution(backendFactory), {
         wrapper,
@@ -397,6 +402,8 @@ describe('useNospaceExecution', () => {
       store.set(compileOptionsAtom, {
         language: 'standard',
         target: 'mnemonic',
+        stdExtensions: [],
+        optPasses: [],
       });
 
       const { result } = renderHook(() => useNospaceExecution(backendFactory), {
@@ -433,7 +440,12 @@ describe('useNospaceExecution', () => {
       const { store, wrapper } = createTestWrapper();
       store.set(sourceCodeAtom, 'code');
       store.set(executionStatusAtom, 'idle');
-      store.set(compileOptionsAtom, { language: 'standard', target: 'ws' });
+      store.set(compileOptionsAtom, {
+        language: 'standard',
+        target: 'ws',
+        stdExtensions: [],
+        optPasses: [],
+      });
       store.set(compileOutputAtom, {
         output: 'old output',
         target: 'mnemonic',
@@ -459,7 +471,12 @@ describe('useNospaceExecution', () => {
       const { store, wrapper } = createTestWrapper();
       store.set(sourceCodeAtom, 'code');
       store.set(executionStatusAtom, 'idle');
-      store.set(compileOptionsAtom, { language: 'standard', target: 'ws' });
+      store.set(compileOptionsAtom, {
+        language: 'standard',
+        target: 'ws',
+        stdExtensions: [],
+        optPasses: [],
+      });
 
       const { result } = renderHook(() => useNospaceExecution(backendFactory), {
         wrapper,
@@ -499,6 +516,10 @@ describe('useNospaceExecution', () => {
       store.set(executionStatusAtom, 'idle');
       store.set(executionOptionsAtom, {
         debug: true,
+        strictHeap: false,
+        randomizeHeap: false,
+        maxMemoryCells: 0,
+        optPasses: [],
         inputMode: 'batch',
         stepBudget: 10000,
         maxTotalSteps: 100_000_000,
@@ -632,6 +653,10 @@ describe('useNospaceExecution', () => {
       store.set(executionStatusAtom, 'idle');
       store.set(executionOptionsAtom, {
         debug: false,
+        strictHeap: false,
+        randomizeHeap: false,
+        maxMemoryCells: 0,
+        optPasses: [],
         inputMode: 'batch',
         stepBudget: 200,
         maxTotalSteps: 3000,
@@ -783,6 +808,90 @@ describe('useNospaceExecution', () => {
 
       expect(store.get(executionStatusAtom)).toBe('error');
       expect(result.current.compileStatus).toBe('error');
+    });
+  });
+
+  describe('capabilities と選択肢による送信オプションの決定（回帰）', () => {
+    it('wasm に切り替えても inputMode の設定値を書き換えない', async () => {
+      // 以前は flavor が wasm になると inputMode を batch に書き換える effect があり、
+      // websocket に戻しても利用者の設定（interactive）に戻らなかった
+      const { store, wrapper } = createTestWrapper();
+      store.set(flavorAtom, 'wasm');
+      store.set(executionOptionsAtom, {
+        ...store.get(executionOptionsAtom),
+        inputMode: 'interactive',
+      });
+
+      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
+        wrapper,
+      });
+      await waitFor(() =>
+        expect(store.get(backendStateAtom)).toEqual({ kind: 'ready' })
+      );
+      act(() => {
+        result.current.handleRunCompileOutput('code', '');
+      });
+
+      // コンパイル済みコードの実行は batch で送られ、atom は変わらない
+      expect(fakeBackend.runCalls[0][1].inputMode).toBe('batch');
+      expect(store.get(executionOptionsAtom).inputMode).toBe('interactive');
+    });
+
+    it('websocket では選択肢にない target / optPasses を除いた実効値でコンパイルし、atom は変えない', async () => {
+      // 以前は atom の値をそのまま送り、WASM 専用の ex-ws がサーバに拒否されていた
+      const { store, wrapper } = createTestWrapper();
+      store.set(flavorAtom, 'websocket');
+      const raw = {
+        language: 'standard' as const,
+        target: 'ex-ws' as const,
+        stdExtensions: ['alloc'],
+        optPasses: ['all'],
+      };
+      store.set(compileOptionsAtom, raw);
+
+      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
+        wrapper,
+      });
+      await waitFor(() =>
+        expect(store.get(backendStateAtom)).toEqual({ kind: 'ready' })
+      );
+      act(() => {
+        result.current.handleCompile();
+      });
+
+      expect(fakeBackend.compileCalls[0][1]).toEqual({
+        language: 'standard',
+        target: 'ws',
+        stdExtensions: ['alloc'],
+        optPasses: [],
+      });
+      expect(store.get(compileOptionsAtom)).toEqual(raw);
+
+      // コンパイル出力は、送信した実効値のターゲットで記録される
+      act(() => {
+        fakeBackend.triggerOutput({
+          type: 'stdout',
+          data: 'out',
+          timestamp: 1,
+        });
+      });
+      expect(store.get(compileOutputAtom)?.target).toBe('ws');
+    });
+
+    it('capabilities と選択肢を返す', async () => {
+      const { store, wrapper } = createTestWrapper();
+      store.set(flavorAtom, 'wasm');
+      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
+        wrapper,
+      });
+
+      expect(result.current.capabilities.supportsStepLimits).toBe(true);
+      expect(
+        result.current.compileOptionChoices.optPasses.length
+      ).toBeGreaterThan(0);
+      await waitFor(() =>
+        expect(store.get(backendStateAtom)).toEqual({ kind: 'ready' })
+      );
     });
   });
 });

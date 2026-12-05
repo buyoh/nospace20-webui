@@ -1,31 +1,21 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useAtom } from 'jotai';
 import { compileOptionsAtom } from '../../stores/optionsAtom';
 import type {
   LanguageSubset,
   CompileTarget,
 } from '../../../interfaces/NospaceTypes';
-import {
-  getNospace20,
-  isNospace20WasmInitialized,
-} from '../../libs/nospace20/loader';
+import type { CompileOptionChoices } from '../../services/backendCapabilities';
+import { resolveCompileOptions } from '../../libs/compileOptionResolver';
 import { CollapsibleSection } from '../common/CollapsibleSection';
 import { Select } from '../common/Select';
 import { Checkbox } from '../common/Checkbox';
 import './styles/CompileOptions.scss';
 
-/** 選択肢の定義 */
-interface OptionItem<T extends string> {
-  value: T;
-  label: string;
-}
-
-/** CompileOptions の Props。省略時はデフォルト値を使用 */
-interface CompileOptionsProps {
-  languageOptions?: OptionItem<LanguageSubset>[];
-  targetOptions?: OptionItem<CompileTarget>[];
-  stdExtensionOptions?: string[];
-  optPassOptions?: string[];
+/** CompileOptions の Props */
+export interface CompileOptionsProps {
+  /** 表示する選択肢（現在の backend が受け付ける値） */
+  choices: CompileOptionChoices;
 }
 
 /** 値からラベルへのマッピング。未知の値はそのまま表示する */
@@ -53,81 +43,16 @@ const OPT_PASS_LABELS: Record<string, string> = {
   'dead-code': 'Dead Code',
 };
 
-/** WASM getOptions() が返す値を UI 用の OptionItem 配列に変換するフォールバック付きヘルパー */
-const FALLBACK_LANGUAGE_OPTIONS: OptionItem<LanguageSubset>[] = [
-  { value: 'standard', label: 'Standard' },
-];
-
-const FALLBACK_TARGET_OPTIONS: OptionItem<CompileTarget>[] = [
-  { value: 'ws', label: 'Whitespace' },
-  { value: 'mnemonic', label: 'Mnemonic' },
-];
-
-const FALLBACK_STD_EXTENSION_OPTIONS: string[] = ['debug', 'alloc'];
-const FALLBACK_OPT_PASS_OPTIONS: string[] = [
-  'all',
-  'condition-opt',
-  'geti-opt',
-  'constant-folding',
-  'dead-code',
-];
-
 /**
- * WASM の getOptions() から利用可能なオプションを取得する。
- * WASM が未初期化の場合はフォールバック値を返す。
+ * コンパイルオプション設定コンポーネント（両 flavor で使用）。
+ * 選択肢は backend から得たものを props で受け取る。選択中の値が選択肢にない場合は、
+ * resolveCompileOptions の実効値を表示する（atom は利用者が操作したときだけ更新する）。
  */
-function getWasmDerivedOptions(): {
-  languageOptions: OptionItem<LanguageSubset>[];
-  targetOptions: OptionItem<CompileTarget>[];
-  stdExtensionOptions: string[];
-  optPassOptions: string[];
-} {
-  if (!isNospace20WasmInitialized()) {
-    return {
-      languageOptions: FALLBACK_LANGUAGE_OPTIONS,
-      targetOptions: FALLBACK_TARGET_OPTIONS,
-      stdExtensionOptions: FALLBACK_STD_EXTENSION_OPTIONS,
-      optPassOptions: FALLBACK_OPT_PASS_OPTIONS,
-    };
-  }
-  try {
-    const opts = getNospace20().getOptions();
-    return {
-      languageOptions: opts.languageStds.map((v) => ({
-        value: v as LanguageSubset,
-        label: LANGUAGE_LABELS[v] ?? v,
-      })),
-      targetOptions: opts.compileTargets.map((v) => ({
-        value: v as CompileTarget,
-        label: TARGET_LABELS[v] ?? v,
-      })),
-      stdExtensionOptions: [...opts.stdExtensions],
-      optPassOptions: [...opts.optPasses],
-    };
-  } catch {
-    return {
-      languageOptions: FALLBACK_LANGUAGE_OPTIONS,
-      targetOptions: FALLBACK_TARGET_OPTIONS,
-      stdExtensionOptions: FALLBACK_STD_EXTENSION_OPTIONS,
-      optPassOptions: FALLBACK_OPT_PASS_OPTIONS,
-    };
-  }
-}
-
-/**
- * コンパイルオプション設定コンポーネント。
- * WASM flavor でのみ使用される。
- * WASM の getOptions() から利用可能なオプションを自動取得する。
- * languageOptions/targetOptions を props で注入することで選択肢をカスタマイズできる。
- */
-export const CompileOptions: React.FC<CompileOptionsProps> = (props) => {
-  const wasmOptions = useMemo(() => getWasmDerivedOptions(), []);
-  const languageOptions = props.languageOptions ?? wasmOptions.languageOptions;
-  const targetOptions = props.targetOptions ?? wasmOptions.targetOptions;
-  const stdExtensionOptions =
-    props.stdExtensionOptions ?? wasmOptions.stdExtensionOptions;
-  const optPassOptions = props.optPassOptions ?? wasmOptions.optPassOptions;
+export const CompileOptions: React.FC<CompileOptionsProps> = ({ choices }) => {
   const [options, setOptions] = useAtom(compileOptionsAtom);
+  // 表示には実効値を使う。onChange では常に生の options（atom の値）を基に組み立てる。
+  // 実効値を基にすると、操作のたびに選択肢にない値（websocket での optPasses など）が保存時に消える
+  const resolved = resolveCompileOptions(options, choices);
 
   /** チェックボックスの ON/OFF で stdExtensions 配列を更新するハンドラ */
   const handleStdExtensionChange = (ext: string, checked: boolean) => {
@@ -152,7 +77,7 @@ export const CompileOptions: React.FC<CompileOptionsProps> = (props) => {
         <label>
           <span>Language:</span>
           <Select
-            value={options.language}
+            value={resolved.language}
             onChange={(e) =>
               setOptions({
                 ...options,
@@ -160,9 +85,9 @@ export const CompileOptions: React.FC<CompileOptionsProps> = (props) => {
               })
             }
           >
-            {languageOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
+            {choices.languages.map((value) => (
+              <option key={value} value={value}>
+                {LANGUAGE_LABELS[value] ?? value}
               </option>
             ))}
           </Select>
@@ -173,7 +98,7 @@ export const CompileOptions: React.FC<CompileOptionsProps> = (props) => {
         <label>
           <span>Target:</span>
           <Select
-            value={options.target}
+            value={resolved.target}
             onChange={(e) =>
               setOptions({
                 ...options,
@@ -181,24 +106,24 @@ export const CompileOptions: React.FC<CompileOptionsProps> = (props) => {
               })
             }
           >
-            {targetOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
+            {choices.targets.map((value) => (
+              <option key={value} value={value}>
+                {TARGET_LABELS[value] ?? value}
               </option>
             ))}
           </Select>
         </label>
       </div>
 
-      {stdExtensionOptions.length > 0 && (
+      {choices.stdExtensions.length > 0 && (
         <div className="option-group">
           <span className="option-group-label">Std Extensions:</span>
           <div className="checkbox-group">
-            {stdExtensionOptions.map((ext) => (
+            {choices.stdExtensions.map((ext) => (
               <Checkbox
                 key={ext}
                 label={STD_EXTENSION_LABELS[ext] ?? ext}
-                checked={options.stdExtensions.includes(ext)}
+                checked={resolved.stdExtensions.includes(ext)}
                 onChange={(e) =>
                   handleStdExtensionChange(ext, e.target.checked)
                 }
@@ -208,33 +133,33 @@ export const CompileOptions: React.FC<CompileOptionsProps> = (props) => {
         </div>
       )}
 
-      {optPassOptions.length > 0 && (
+      {choices.optPasses.length > 0 && (
         <div className="option-group">
           <span className="option-group-label">Optimization:</span>
           <div className="checkbox-group">
-            {optPassOptions
+            {choices.optPasses
               .filter((pass) => pass === 'all')
               .map((pass) => (
                 <Checkbox
                   key={pass}
                   label={OPT_PASS_LABELS[pass] ?? pass}
-                  checked={(options.optPasses ?? []).includes(pass)}
+                  checked={resolved.optPasses.includes(pass)}
                   onChange={(e) => handleOptPassChange(pass, e.target.checked)}
                 />
               ))}
-            {optPassOptions.some((pass) => pass !== 'all') && (
+            {choices.optPasses.some((pass) => pass !== 'all') && (
               <CollapsibleSection
                 title="More"
                 defaultCollapsed={true}
                 className="opt-pass-more"
               >
-                {optPassOptions
+                {choices.optPasses
                   .filter((pass) => pass !== 'all')
                   .map((pass) => (
                     <Checkbox
                       key={pass}
                       label={OPT_PASS_LABELS[pass] ?? pass}
-                      checked={(options.optPasses ?? []).includes(pass)}
+                      checked={resolved.optPasses.includes(pass)}
                       onChange={(e) =>
                         handleOptPassChange(pass, e.target.checked)
                       }

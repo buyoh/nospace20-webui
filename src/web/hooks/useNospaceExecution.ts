@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { sourceCodeAtom } from '../stores/editorAtom';
 import {
@@ -9,8 +9,15 @@ import {
   executionStatusAtom,
   outputEntriesAtom,
   backendStateAtom,
+  backendCapabilitiesAtom,
+  compileOptionChoicesAtom,
   type BackendState,
 } from '../stores/executionAtom';
+import type {
+  CompileOptionChoices,
+  ExecutionBackendCapabilities,
+} from '../services/backendCapabilities';
+import { resolveCompileOptions } from '../libs/compileOptionResolver';
 import { appendOutputEntry } from '../libs/outputBuffer';
 import {
   compileOutputAtom,
@@ -53,6 +60,10 @@ export interface UseNospaceExecutionResult {
   backendState: BackendState;
   /** バックエンドの再生成・再初期化を行う（初期化失敗時の再試行用） */
   retryBackend: () => void;
+  /** 現在の flavor の backend が対応する機能 */
+  capabilities: ExecutionBackendCapabilities;
+  /** コンパイルオプションの選択肢 */
+  compileOptionChoices: CompileOptionChoices;
 }
 
 /** デフォルトの BackendFactory（動的インポートを使用） */
@@ -80,7 +91,8 @@ export function useNospaceExecution(
   const setExecutionStatus = useSetAtom(executionStatusAtom);
   const backendState = useAtomValue(backendStateAtom);
   const setOutputEntries = useSetAtom(outputEntriesAtom);
-  const setExecutionOptions = useSetAtom(executionOptionsAtom);
+  const capabilities = useAtomValue(backendCapabilitiesAtom);
+  const compileOptionChoices = useAtomValue(compileOptionChoicesAtom);
   const compileOutput = useAtomValue(compileOutputAtom);
   const setCompileOutput = useSetAtom(compileOutputAtom);
   const setCompileErrors = useSetAtom(compileErrorsAtom);
@@ -121,22 +133,28 @@ export function useNospaceExecution(
     [setExecutionStatus, setOutputEntries]
   );
 
-  // Flavor 切り替え時にオプションを自動リセット
-  useEffect(() => {
-    if (flavor === 'wasm') {
-      // WASM 非対応のオプションをリセット
-      setExecutionOptions((prev) => ({
-        ...prev,
-        inputMode: 'batch',
-      }));
-    }
-  }, [flavor, setExecutionOptions]);
+  // BUG FIX: 以前は flavor が wasm になると executionOptions.inputMode を 'batch' に書き換える effect があり、
+  // websocket に戻しても利用者の設定（interactive）に戻らなかった。
+  // 解決策として atom は書き換えず、表示と送信の両方を capabilities とタブから決める
+  // （コンパイル済みコードの実行は常に batch。ExecutionOptions の visibility を参照）。
+
+  /**
+   * 送信するコンパイルオプション（選択肢に含まれない値を除いた実効値）。
+   * BUG FIX: 以前は atom の値をそのまま送っており、websocket で WASM 専用の ex-ws を選ぶと
+   * サーバに拒否され、効果のない optPasses も送っていた。解決策として、表示と同じ実効値を送る。
+   */
+  // 毎回新しいオブジェクトにすると、これに依存するハンドラが描画のたびに作り直されるため memo 化する
+  const effectiveCompileOptions = useMemo(
+    () => resolveCompileOptions(compileOptions, compileOptionChoices),
+    [compileOptions, compileOptionChoices]
+  );
 
   const handleCompile = useCallback(() => {
     const backend = backendRef.current;
     if (!backend || !backend.isReady() || !backendReady || isRunning) return;
 
-    compileTargetRef.current = compileOptions.target;
+    // 出力の記録先のターゲットは、送信するものと同じ実効値にする
+    compileTargetRef.current = effectiveCompileOptions.target;
     compileHadErrorRef.current = false;
     prevStatusRef.current = 'compiling';
     setCompileOutput(null);
@@ -145,14 +163,14 @@ export function useNospaceExecution(
     setOutputEntries([]);
     setExecutionStatus('compiling');
     try {
-      backend.compile(sourceCode, compileOptions);
+      backend.compile(sourceCode, effectiveCompileOptions);
     } catch (err) {
       setCompileStatus('error');
       handleStartFailure(err);
     }
   }, [
     sourceCode,
-    compileOptions,
+    effectiveCompileOptions,
     isRunning,
     backendReady,
     setOutputEntries,
@@ -185,7 +203,7 @@ export function useNospaceExecution(
             stepBudget: executionOptions.stepBudget,
             maxTotalSteps: executionOptions.maxTotalSteps,
             // VM の debug 拡張はコンパイル時の --std-ext と揃える（揃わないと __assert / __trace が無効になる）
-            stdExtensions: compileOptions.stdExtensions,
+            stdExtensions: effectiveCompileOptions.stdExtensions,
           },
           stdinData
         );
@@ -195,7 +213,7 @@ export function useNospaceExecution(
     },
     [
       executionOptions,
-      compileOptions.stdExtensions,
+      effectiveCompileOptions.stdExtensions,
       isRunning,
       backendReady,
       setOutputEntries,
@@ -227,5 +245,7 @@ export function useNospaceExecution(
     compileStatus,
     backendState,
     retryBackend,
+    capabilities,
+    compileOptionChoices,
   };
 }
