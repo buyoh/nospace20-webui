@@ -10,7 +10,7 @@ import { Textarea } from '../common/Textarea';
 import './styles/InputPanel.scss';
 
 /** 入力パネル（バッチ/インタラクティブ入力）の Props */
-interface InputPanelProps {
+export interface InputPanelProps {
   isRunning: boolean;
   onSendStdin: (data: string) => void;
   batchInput?: string;

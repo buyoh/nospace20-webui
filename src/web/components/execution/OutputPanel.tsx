@@ -5,7 +5,7 @@ import { Button } from '../common/Button';
 import './styles/OutputPanel.scss';
 
 /** 出力パネル（stdout/stderr 表示）の Props */
-interface OutputPanelProps {
+export interface OutputPanelProps {
   onClear: () => void;
 }
 

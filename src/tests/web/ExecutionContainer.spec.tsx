@@ -1,8 +1,5 @@
-// Unit test: ExecutionContainer の Run タブ動作を検証する
-// - compileOutput がない場合に Run ボタンが disabled になること
-// - compileOutput.target が ws でない場合に Run ボタンが disabled になること
-// - compileOutput.target が ws の場合に Run ボタンが有効になること
-// - Compile タブの CompileOutputPanel に Run ボタンが表示されないこと
+// ExecutionContainer（シェル）: タブの構成・切替・リダイレクトと、タブをまたぐ Compile/Run の自動実行を検証する。
+// 各タブの中身は RunTabContainer.spec.tsx / CompileTabContainer.spec.tsx で検証する
 
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
@@ -19,13 +16,11 @@ import type {
 } from '../../interfaces/NospaceTypes';
 import type { Flavor } from '../../web/stores/flavorAtom';
 
-// 子コンポーネントは components prop 経由で注入するフェイク実装（jest.mock() 不要）
+// タブの中身は components prop 経由で注入するフェイク実装（jest.mock() 不要）
 const fakeComponents = {
   TestEditorContainer: () => <div data-testid="mock-test-editor" />,
-  ExecutionOptions: () => <div data-testid="mock-execution-options" />,
-  CompileOptions: () => <div data-testid="mock-compile-options" />,
-  OutputPanel: () => <div data-testid="mock-output-panel" />,
-  InputPanel: () => <div data-testid="mock-input-panel" />,
+  CompileTabContainer: () => <div data-testid="mock-compile-tab" />,
+  RunTabContainer: () => <div data-testid="mock-run-tab" />,
 };
 
 // ExecutionContainer を import する
@@ -72,6 +67,13 @@ class SyncCompilingBackend extends FakeExecutionBackend {
     | ((status: ExecutionStatus, sessionId: string) => void)
     | null = null;
 
+  protected emitOutput(entry: OutputEntry): void {
+    this.outputCallback?.(entry);
+  }
+  protected emitStatus(status: ExecutionStatus, sessionId: string): void {
+    this.statusCallback?.(status, sessionId);
+  }
+
   onOutput(callback: (entry: OutputEntry) => void): void {
     this.outputCallback = callback;
   }
@@ -96,6 +98,18 @@ class SyncCompilingBackend extends FakeExecutionBackend {
     const id = `r${this.runCalls.length}`;
     this.statusCallback?.('running', id);
     this.statusCallback?.('finished', id);
+  }
+}
+
+/** compile() で compiling だけを通知し、完了はテストから finishCompile() で行う Fake backend */
+class DeferredCompilingBackend extends SyncCompilingBackend {
+  compile(_code: string, _options: any): void {
+    this.compileCount++;
+    this.emitStatus('compiling', 'c');
+  }
+  finishCompile(output: string): void {
+    this.emitOutput({ type: 'stdout', data: output, timestamp: 0 });
+    this.emitStatus('finished', 'c');
   }
 }
 
@@ -165,92 +179,21 @@ describe('ExecutionContainer', () => {
     });
   });
 
-  describe('Run タブ - Run ボタンの disabled 制御', () => {
-    it('compileOutput が null の場合、Run ボタンが disabled', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      store.set(operationModeAtom, 'run');
-      store.set(compileOutputAtom, null);
-      const { container } = await act(async () => renderWithStore(store));
+  describe('タブの中身', () => {
+    it.each([
+      ['compile', 'mock-compile-tab'],
+      ['run', 'mock-run-tab'],
+    ] as const)(
+      '%s タブでは対応するタブのコンテナを表示する',
+      async (mode, id) => {
+        const store = createStore();
+        store.set(flavorAtom, 'wasm');
+        store.set(operationModeAtom, mode);
+        await act(async () => renderWithStore(store));
 
-      const runButton = container.querySelector(
-        '.btn-run'
-      ) as HTMLButtonElement;
-      expect(runButton).toBeTruthy();
-      expect(runButton).toBeDisabled();
-    });
-
-    it('compileOutput.target が "mnemonic" の場合、Run ボタンが disabled', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      store.set(operationModeAtom, 'run');
-      store.set(compileOutputAtom, {
-        output: 'mnemonic output',
-        target: 'mnemonic',
-      });
-      const { container } = await act(async () => renderWithStore(store));
-
-      const runButton = container.querySelector(
-        '.btn-run'
-      ) as HTMLButtonElement;
-      expect(runButton).toBeTruthy();
-      expect(runButton).toBeDisabled();
-    });
-
-    it('compileOutput.target が "ws" の場合、Run ボタンが有効', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      store.set(operationModeAtom, 'run');
-      store.set(compileOutputAtom, { output: '   \n   \n', target: 'ws' });
-      const { container } = await act(async () => renderWithStore(store));
-
-      const runButton = container.querySelector(
-        '.btn-run'
-      ) as HTMLButtonElement;
-      expect(runButton).toBeTruthy();
-      expect(runButton).not.toBeDisabled();
-    });
-  });
-
-  describe('Run タブ - Compile/Run ボタン', () => {
-    it('Run タブに Compile/Run ボタンが表示される', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      store.set(operationModeAtom, 'run');
-      const { container } = await act(async () => renderWithStore(store));
-
-      const compileAndRunButton = container.querySelector(
-        '.btn-compile-and-run'
-      ) as HTMLButtonElement;
-      expect(compileAndRunButton).toBeTruthy();
-      expect(compileAndRunButton.textContent).toBe('Compile/Run');
-    });
-
-    it('実行中でない場合、Compile/Run ボタンが有効', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      store.set(operationModeAtom, 'run');
-      const { container } = await act(async () => renderWithStore(store));
-
-      const compileAndRunButton = container.querySelector(
-        '.btn-compile-and-run'
-      ) as HTMLButtonElement;
-      expect(compileAndRunButton).not.toBeDisabled();
-    });
-  });
-
-  describe('Compile タブ - CompileOutputPanel の Run ボタン', () => {
-    it('Compile タブの CompileOutputPanel には Run ボタンが表示されない（ws ターゲットでも）', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      store.set(operationModeAtom, 'compile');
-      // ws ターゲットのコンパイル結果がある場合でも CompileOutputPanel に Run ボタンは不要
-      store.set(compileOutputAtom, { output: '   \n', target: 'ws' });
-      const { container } = await act(async () => renderWithStore(store));
-
-      // CompileOutputPanel 内の Run ボタン（btn-run-compiled）が存在しないこと
-      expect(container.querySelector('.btn-run-compiled')).toBeNull();
-    });
+        expect(screen.getByTestId(id)).toBeInTheDocument();
+      }
+    );
   });
 
   describe('タブクリックによるモード切り替え', () => {
@@ -318,7 +261,9 @@ describe('ExecutionContainer', () => {
         <Provider store={store}>
           <ExecutionContainer
             backendFactory={async () => backend}
-            components={fakeComponents}
+            components={{
+              TestEditorContainer: fakeComponents.TestEditorContainer,
+            }}
           />
         </Provider>
       );
@@ -385,6 +330,29 @@ describe('ExecutionContainer', () => {
         'ws-output-1',
         'ws-output-2',
       ]);
+    });
+
+    it('Compile/Run の直後に別のタブへ切り替えても、コンパイル完了後に自動実行される', async () => {
+      const store = createStore();
+      store.set(flavorAtom, 'websocket');
+      store.set(operationModeAtom, 'run');
+      setTarget(store, 'ws');
+      const backend = new DeferredCompilingBackend();
+      const { container } = await act(async () =>
+        renderWithBackend(store, backend)
+      );
+
+      await act(async () => {
+        fireEvent.click(container.querySelector('.btn-compile-and-run')!);
+      });
+      await act(async () => {
+        store.set(operationModeAtom, 'compile');
+      });
+      await act(async () => {
+        backend.finishCompile('ws-code');
+      });
+
+      expect(backend.runCalls.map(([code]) => code)).toEqual(['ws-code']);
     });
   });
 });

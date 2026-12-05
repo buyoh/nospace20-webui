@@ -3,16 +3,8 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { flavorAtom } from '../stores/flavorAtom';
 import { operationModeAtom } from '../stores/testEditorAtom';
 import { sourceCodeAtom } from '../stores/editorAtom';
-import {
-  ExecutionOptions,
-  type ExecutionOptionsVisibility,
-} from '../components/execution/ExecutionOptions';
-import { CompileOptions } from '../components/execution/CompileOptions';
-import { CompileOutputPanel } from '../components/execution/CompileOutputPanel';
-import { ExecutionControls } from '../components/execution/ExecutionControls';
 import { BackendStatusBar } from '../components/execution/BackendStatusBar';
-import { OutputPanel } from '../components/execution/OutputPanel';
-import { InputPanel } from '../components/execution/InputPanel';
+import { OperationModeTabs } from '../components/execution/OperationModeTabs';
 import { SampleList } from '../components/editor/SampleList';
 import { editorSamples } from '../libs/editorSamples';
 import {
@@ -21,6 +13,11 @@ import {
 } from '../hooks/useNospaceExecution';
 import { useCompileAndRun } from '../hooks/useCompileAndRun';
 import { TestEditorContainer } from './TestEditorContainer';
+import {
+  CompileTabContainer,
+  type CompileTabContainerProps,
+} from './CompileTabContainer';
+import { RunTabContainer, type RunTabContainerProps } from './RunTabContainer';
 import './styles/ExecutionContainer.scss';
 
 /** ExecutionContainer の Props */
@@ -28,23 +25,26 @@ interface ExecutionContainerProps {
   /** テスト用バックエンドファクトリ（依存性注入） */
   backendFactory?: BackendFactory;
   /**
-   * テスト・DI 用: 子コンポーネントの差し替え。
+   * テスト・DI 用: タブの中身の差し替え。
    * 省略時は各コンポーネントのデフォルト実装を使用する。
+   * タブ内の子コンポーネントは、各タブのコンテナの components prop で差し替える。
    */
   components?: {
     TestEditorContainer?: React.ComponentType;
-    ExecutionOptions?: React.ComponentType<any>;
-    CompileOptions?: React.ComponentType<any>;
-    OutputPanel?: React.ComponentType<any>;
-    InputPanel?: React.ComponentType<any>;
     SampleList?: typeof SampleList;
+    CompileTabContainer?: React.ComponentType<CompileTabContainerProps>;
+    RunTabContainer?: React.ComponentType<RunTabContainerProps>;
   };
 }
 
 /**
- * 実行パネル全体を統括するコンテナ。
- * Compile / Run / TestEditor / Sample のタブ構成。
- * Flavor に応じて利用可能なタブのみを表示する。
+ * 実行パネルのシェル。タブ（Compile / Run / TestEditor / Sample）の表示と切替を担い、
+ * 各タブの中身はタブごとのコンテナに委ねる。
+ *
+ * backend（useNospaceExecution）はここで 1 つだけ持ち、タブのコンテナに props で渡す。
+ * タブのコンテナは表示中のものだけがマウントされるため、タブごとに持つと切替のたびに backend が
+ * 作り直されて実行中のプロセスが破棄される。同じ理由で、タブを切り替えても保持する状態
+ * （Compile/Run の自動実行の待機・コンパイル出力の折りたたみ）もここに置く。
  */
 export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
   backendFactory,
@@ -52,38 +52,25 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
 }) => {
   const {
     TestEditorContainer: TestEditorContainerImpl = TestEditorContainer,
-    ExecutionOptions: ExecutionOptionsImpl = ExecutionOptions,
-    CompileOptions: CompileOptionsImpl = CompileOptions,
-    OutputPanel: OutputPanelImpl = OutputPanel,
-    InputPanel: InputPanelImpl = InputPanel,
     SampleList: SampleListImpl = SampleList,
+    CompileTabContainer: CompileTabContainerImpl = CompileTabContainer,
+    RunTabContainer: RunTabContainerImpl = RunTabContainer,
   } = components ?? {};
 
   const flavor = useAtomValue(flavorAtom);
-  const [batchInput, setBatchInput] = useState('');
   const [operationMode, setOperationMode] = useAtom(operationModeAtom);
   const setSourceCode = useSetAtom(sourceCodeAtom);
   const [compileOutputCollapsed, setCompileOutputCollapsed] = useState(true);
 
+  const execution = useNospaceExecution(backendFactory);
   const {
-    isRunning,
-    handleCompile,
-    handleRunCompileOutput,
-    handleKill,
-    handleSendStdin,
-    handleClearOutput,
     compileOutput,
     compileStatus,
-    backendState,
-    retryBackend,
-    capabilities,
-    compileOptionChoices,
-  } = useNospaceExecution(backendFactory);
+    handleCompile,
+    handleRunCompileOutput,
+  } = execution;
 
   const isWasm = flavor === 'wasm';
-  const isWebSocket = flavor === 'websocket';
-
-  const backendReady = backendState.kind === 'ready';
 
   const { compileAndRun } = useCompileAndRun({
     flavor,
@@ -93,7 +80,8 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
     handleRunCompileOutput,
   });
 
-  // コンパイル成功後はパネルを折りたたむ、エラー時は展開する
+  // コンパイル成功後はパネルを折りたたむ、エラー時は展開する。
+  // Run タブの Compile/Run によるコンパイルにも反応させるため、シェルで持つ
   useEffect(() => {
     if (compileStatus === 'success') {
       setCompileOutputCollapsed(true);
@@ -115,109 +103,41 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
     setOperationMode('compile');
   };
 
-  const handleRunCompiled = () => {
-    if (compileOutput?.target === 'ws') {
-      handleRunCompileOutput(compileOutput.output, batchInput);
-    }
-  };
-
-  /** コンパイル完了後に自動実行する（Run タブの Compile/Run ボタン用） */
-  const handleCompileAndRun = () => compileAndRun(batchInput);
-
-  // Run タブはコンパイル済みコードを batch で実行するため、入力モードは効果がなく表示しない
-  const runTabVisibility: ExecutionOptionsVisibility = {
-    inputMode: false,
-    stepLimits: capabilities.supportsStepLimits,
-  };
-
-  const canRunCompiled =
-    compileOutput !== null && compileOutput.target === 'ws';
-
   const statusBar = (
     <BackendStatusBar
-      state={backendState}
+      state={execution.backendState}
       flavor={flavor}
-      onRetry={retryBackend}
+      onRetry={execution.retryBackend}
     />
   );
 
   return (
     <div className="execution-container">
-      {/* モード切り替えタブ */}
-      <div className="operation-mode-tabs">
-        <button
-          className={`mode-tab ${operationMode === 'compile' ? 'active' : ''}`}
-          onClick={() => setOperationMode('compile')}
-        >
-          Compile
-        </button>
-        <button
-          className={`mode-tab ${operationMode === 'run' ? 'active' : ''}`}
-          onClick={() => setOperationMode('run')}
-        >
-          Run
-        </button>
-        {isWebSocket && (
-          <button
-            className={`mode-tab ${operationMode === 'test-editor' ? 'active' : ''}`}
-            onClick={() => setOperationMode('test-editor')}
-          >
-            Test Editor
-          </button>
-        )}
-        <button
-          className={`mode-tab ${operationMode === 'sample' ? 'active' : ''}`}
-          onClick={() => setOperationMode('sample')}
-        >
-          Sample
-        </button>
-      </div>
+      <OperationModeTabs
+        mode={operationMode}
+        showTestEditor={flavor === 'websocket'}
+        onChange={setOperationMode}
+      />
 
       {operationMode === 'sample' ? (
         <SampleListImpl samples={editorSamples} onLoad={handleLoadSample} />
       ) : operationMode === 'test-editor' ? (
         <TestEditorContainerImpl />
       ) : operationMode === 'compile' ? (
-        <>
-          {/* Compile タブ: コンパイルのみ */}
-          <CompileOptionsImpl choices={compileOptionChoices} />
-          {statusBar}
-          <ExecutionControls
-            isRunning={isRunning}
-            disabled={!backendReady}
-            onCompile={handleCompile}
-            onKill={handleKill}
-            compileStatus={compileStatus}
-          />
-          <CompileOutputPanel
-            compileOutput={compileOutput}
-            isRunning={isRunning}
-            collapsed={compileOutputCollapsed}
-            onToggleCollapse={() => setCompileOutputCollapsed((prev) => !prev)}
-          />
-        </>
+        <CompileTabContainerImpl
+          execution={execution}
+          statusBar={statusBar}
+          compileOutputCollapsed={compileOutputCollapsed}
+          onToggleCompileOutput={() =>
+            setCompileOutputCollapsed((prev) => !prev)
+          }
+        />
       ) : operationMode === 'run' ? (
-        <>
-          {/* Run タブ: コンパイル済みコードの実行 */}
-          <ExecutionOptionsImpl visibility={runTabVisibility} />
-          {statusBar}
-          <ExecutionControls
-            isRunning={isRunning}
-            disabled={!backendReady}
-            onCompileAndRun={handleCompileAndRun}
-            onRun={handleRunCompiled}
-            runDisabled={!canRunCompiled}
-            onKill={handleKill}
-          />
-          <OutputPanelImpl onClear={handleClearOutput} />
-          <InputPanelImpl
-            isRunning={isRunning}
-            onSendStdin={handleSendStdin}
-            batchInput={batchInput}
-            onBatchInputChange={setBatchInput}
-            forceBatchMode={true}
-          />
-        </>
+        <RunTabContainerImpl
+          execution={execution}
+          statusBar={statusBar}
+          compileAndRun={compileAndRun}
+        />
       ) : null}
     </div>
   );

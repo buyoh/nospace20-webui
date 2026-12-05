@@ -57,3 +57,9 @@ export const compileOptionChoicesAtom = atom((get) => {
     ? fetched.choices
     : DEFAULT_COMPILE_OPTION_CHOICES[flavor];
 });
+
+/**
+ * Run タブのバッチ入力。タブを切り替えても保持する（永続化はしない）。
+ * タブのコンテナはアンマウントされるため、コンテナの state ではなく atom に置く
+ */
+export const batchInputAtom = atom('');
