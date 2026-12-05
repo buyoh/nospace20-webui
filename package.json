@@ -56,6 +56,11 @@
     "qs": "^6.16.1",
     "@istanbuljs/load-nyc-config": {
       "js-yaml": "^4.3.2"
+    },
+    "ws": "^8.23.1",
+    "glob": "^15.0.0",
+    "test-exclude": {
+      "minimatch": "^11.0.10"
     }
   }
 }
