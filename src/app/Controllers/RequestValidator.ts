@@ -1,9 +1,9 @@
-import type {
-  CompileOptions,
-  CompileTarget,
-  InputMode,
-  LanguageSubset,
-  RunOptions,
+import {
+  LANGUAGE_SUBSETS,
+  type CompileOptions,
+  type CompileTarget,
+  type InputMode,
+  type RunOptions,
 } from '../../interfaces/NospaceTypes';
 
 /** 検証結果。失敗時は、通知先を特定できる場合のみ requestId を持つ */
@@ -48,7 +48,10 @@ const MAX_LIST_LENGTH = 16;
  */
 const NAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$/;
 
-const LANGUAGES: readonly LanguageSubset[] = ['standard', 'min', 'ws'];
+/**
+ * プロトコル上の全ターゲット（CompileTarget の全値）。WASM 専用の ex-ws もここでは受け付け、
+ * CLI が対応しないことはサービスが `Unsupported compile target` として通知する
+ */
 const TARGETS: readonly CompileTarget[] = ['ws', 'mnemonic', 'ex-ws', 'json'];
 const INPUT_MODES: readonly InputMode[] = ['interactive', 'batch'];
 
@@ -110,10 +113,10 @@ export const RequestValidator = {
     if (!common.ok) return common;
     const { requestId, code, options } = common.value;
 
-    if (!oneOf(options.language, LANGUAGES)) {
+    if (!oneOf(options.language, LANGUAGE_SUBSETS)) {
       return fail(
         requestId,
-        `language must be one of ${LANGUAGES.join(', ')}`,
+        `language must be one of ${LANGUAGE_SUBSETS.join(', ')}`,
         'run'
       );
     }
@@ -170,10 +173,10 @@ export const RequestValidator = {
     if (!common.ok) return common;
     const { requestId, code, options } = common.value;
 
-    if (!oneOf(options.language, LANGUAGES)) {
+    if (!oneOf(options.language, LANGUAGE_SUBSETS)) {
       return fail(
         requestId,
-        `language must be one of ${LANGUAGES.join(', ')}`,
+        `language must be one of ${LANGUAGE_SUBSETS.join(', ')}`,
         'compile'
       );
     }

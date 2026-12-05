@@ -7,9 +7,16 @@ import {
   type SessionCallbacks,
 } from '../Services/NospaceExecutionService';
 import { ExecutionLimitError } from '../Services/ExecutionSlotLimiter';
+import type { ExecutionStatus } from '../../interfaces/NospaceTypes';
 import { SocketSessionRegistry } from './SocketSessionRegistry';
 import { SocketFlowControl } from '../Web/SocketFlowControl';
 import { RequestValidator, readRequestId } from './RequestValidator';
+
+/**
+ * 起動直後に通知する状態。CLI のプロセスは run / compile を区別しないため、
+ * どちらの要求かを知っている Controller が 'running' / 'compiling' を付ける
+ */
+type InitialSessionStatus = Extract<ExecutionStatus, 'running' | 'compiling'>;
 
 /** Socket から出力の混雑状況を取得する OutputFlowControl を生成する関数 */
 export type FlowControlFactory = (socket: Socket) => OutputFlowControl;
@@ -146,7 +153,7 @@ export class NospaceController {
     socket: Socket,
     requestId: string,
     session: NospaceSession,
-    initialStatus: 'running' | 'compiling'
+    initialStatus: InitialSessionStatus
   ): void {
     if (session.status !== 'running') return;
     this.registry.set(socket.id, {
@@ -166,7 +173,7 @@ export class NospaceController {
     socket: Socket,
     requestId: string,
     start: () => NospaceSession,
-    initialStatus: 'running' | 'compiling'
+    initialStatus: InitialSessionStatus
   ): NospaceSession | null {
     this.killExistingSession(socket);
     let session: NospaceSession;

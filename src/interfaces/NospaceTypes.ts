@@ -6,14 +6,28 @@ export type LanguageSubset = 'standard' | 'min' | 'ws';
 export type CompileTarget = 'ws' | 'mnemonic' | 'ex-ws' | 'json';
 /** 標準入力モード */
 export type InputMode = 'interactive' | 'batch';
-/** 実行状態 */
+/** 実行の終了状態 */
+export type TerminalExecutionStatus = 'finished' | 'error' | 'killed';
+/** 実行状態（UI・ソケットイベント共通） */
 export type ExecutionStatus =
   | 'idle'
   | 'compiling'
   | 'running'
-  | 'finished'
-  | 'error'
-  | 'killed';
+  | TerminalExecutionStatus;
+
+/** 言語サブセットの全値 */
+export const LANGUAGE_SUBSETS: readonly LanguageSubset[] = [
+  'standard',
+  'min',
+  'ws',
+];
+
+/** サーバの CLI がサポートするコンパイルターゲット（WASM 専用の ex-ws を除く） */
+export const CLI_COMPILE_TARGETS: readonly CompileTarget[] = [
+  'ws',
+  'mnemonic',
+  'json',
+];
 
 /** コンパイルオプション */
 export interface CompileOptions {

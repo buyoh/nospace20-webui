@@ -1023,6 +1023,55 @@ describe('NospaceExecutionService', () => {
       ).not.toThrow();
     });
 
+    it('spawn が例外を投げても実行枠と一時ファイルを解放し、エラーで終了する', () => {
+      fakeConfig.nospaceMaxProcesses = 1;
+      let failSpawn = true;
+      const flakySpawner: ProcessSpawner = {
+        spawn: (cmd, args) => {
+          if (failSpawn) throw new Error('EAGAIN');
+          return fakeSpawner.spawn(cmd, args);
+        },
+      };
+      service = new NospaceExecutionService(fakeConfig, fakeFs, flakySpawner);
+      const r = recorder();
+      service.run('a', runOptions, r.callbacks);
+
+      expect(
+        Array.from(files.keys()).filter((k) => k.includes('nospace-'))
+      ).toEqual([]);
+      expect(r.calls.filter((c) => c.startsWith('exit:'))).toEqual([
+        'exit:error:1',
+      ]);
+      failSpawn = false;
+      expect(() =>
+        service.run('b', runOptions, recorder().callbacks)
+      ).not.toThrow();
+    });
+
+    it('onExit の時点で一時ファイルと実行枠が解放済みである', () => {
+      fakeConfig.nospaceMaxProcesses = 1;
+      service = new NospaceExecutionService(fakeConfig, fakeFs, fakeSpawner);
+      let tempFilesAtExit: string[] | null = null;
+      let rerunError: unknown = null;
+      service.run('a', runOptions, {
+        ...recorder().callbacks,
+        onExit: () => {
+          tempFilesAtExit = Array.from(files.keys()).filter((key) =>
+            key.includes('nospace-')
+          );
+          try {
+            service.run('b', runOptions, recorder().callbacks);
+          } catch (e) {
+            rerunError = e;
+          }
+        },
+      });
+      fakeProcess.emit('close', 0);
+
+      expect(tempFilesAtExit).toEqual([]);
+      expect(rerunError).toBeNull();
+    });
+
     it('stdout/stderr は utf8 でデコードされる設定になる', () => {
       service.run('a', runOptions, recorder().callbacks);
 

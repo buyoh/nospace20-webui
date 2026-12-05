@@ -1,21 +1,34 @@
 import { ChildProcess } from 'child_process';
 import { writeFileSync, unlinkSync, existsSync, mkdirSync } from 'fs';
 import { randomUUID } from 'crypto';
-import { join } from 'path';
 import {
   ExecutionSlotLimiter,
   ExecutionLimitError,
 } from './ExecutionSlotLimiter';
 import { createProcessSpawner } from './ChildProcessEnv';
+import { TempSourceFileStore, type FileSystem } from './TempSourceFileStore';
+import {
+  ProcessNospaceSession,
+  type NospaceSession,
+  type OutputFlowControl,
+  type SessionCallbacks,
+} from './NospaceSession';
+import {
+  buildCompileArgs,
+  buildRunArgs,
+  isCliCompileTarget,
+} from './NospaceCliArgs';
 import type { RunOptions, CompileOptions } from '../../interfaces/NospaceTypes';
 
-/** ファイルシステム操作の抽象 */
-export interface FileSystem {
-  existsSync(path: string): boolean;
-  writeFileSync(path: string, data: string, encoding?: string): void;
-  unlinkSync(path: string): void;
-  mkdirSync(path: string, options?: { recursive: boolean }): void;
-}
+// 既存の import 元（Controller・SocketFlowControl・テスト）を変えずに済むよう再エクスポートする
+export type { FileSystem } from './TempSourceFileStore';
+export type {
+  NospaceSession,
+  SessionCallbacks,
+  OutputFlowControl,
+  SessionStatus,
+} from './NospaceSession';
+export { ExecutionLimitError };
 
 /** プロセス生成の抽象 */
 export interface ProcessSpawner {
@@ -45,255 +58,12 @@ const defaultFileSystem: FileSystem = {
   mkdirSync,
 };
 
-/** Nospace セッションの実行状態 */
-export type SessionStatus = 'running' | 'finished' | 'error' | 'killed';
-
-/** Nospace 実行セッションの公開インターフェース */
-export interface NospaceSession {
-  readonly sessionId: string;
-  readonly status: SessionStatus;
-  readonly exitCode: number | null;
-  /** プロセスが終了し、後始末（実行枠・一時ファイルの解放と onExit 通知）が完了したら解決する */
-  readonly closed?: Promise<void>;
-  kill(): void;
-  sendStdin(data: string): void;
-  /** 標準入力を閉じる（EOF を伝える）。batch モードで入力を渡し終えたときに呼ぶ */
-  closeStdin(): void;
-}
-
 /**
- * セッションのイベントコールバック。
- *
- * BUG FIX: 以前のコールバックは sessionId を引数に持たず、呼び出し側が run() の戻り値
- * （session）を参照していた。run() / compile() はエラー時に onExit を同期的に呼ぶため、
- * 戻り値の const が未初期化の状態で参照され ReferenceError（TDZ）となり、socket.io の
- * ハンドラ内の例外としてサーバプロセスが停止していた。
- * 解決策として、sessionId と終了時の status をコールバック引数で渡し、戻り値に依存させない。
+ * Nospace CLI の実行セッションを管理するサービス。
+ * 起動の手順（終了中チェック → 実行枠 → 一時ファイル → バイナリ確認 → spawn → セッション登録）と、
+ * セッションの登録・終了時の一括 kill を担う。CLI 引数は NospaceCliArgs、一時ファイルは
+ * TempSourceFileStore、プロセスの監視は ProcessNospaceSession に委ねる。
  */
-export interface SessionCallbacks {
-  onStdout: (sessionId: string, data: string) => void;
-  onStderr: (sessionId: string, data: string) => void;
-  onExit: (
-    sessionId: string,
-    status: SessionStatus,
-    code: number | null
-  ) => void;
-}
-
-/** 出力の送信先の混雑状況（背圧判定用） */
-export interface OutputFlowControl {
-  /** 送信待ちが高水位を超えているか */
-  isCongested(): boolean;
-  /** 送信待ちが捌けたときに呼ばれるリスナーを登録し、解除関数を返す */
-  onDrain(listener: () => void): () => void;
-}
-
-/** NospaceSession の実装クラス */
-class NospaceSessionImpl implements NospaceSession {
-  private process: ChildProcess | null;
-  private tempFilePath: string;
-  private timeoutHandle: NodeJS.Timeout | null = null;
-  private _status: SessionStatus = 'running';
-  private _exitCode: number | null = null;
-  private finalized = false;
-  private paused = false;
-  private unsubscribeDrain: (() => void) | null = null;
-  private killRequested = false;
-  private killFallbackHandle: NodeJS.Timeout | null = null;
-  private resolveClosed!: () => void;
-  readonly closed: Promise<void> = new Promise<void>((resolve) => {
-    this.resolveClosed = resolve;
-  });
-
-  constructor(
-    public readonly sessionId: string,
-    process: ChildProcess,
-    tempFilePath: string,
-    private callbacks: SessionCallbacks,
-    private config: ExecutionConfig,
-    private fs: FileSystem,
-    private releaseSlot: () => void,
-    private flowControl?: OutputFlowControl
-  ) {
-    this.process = process;
-    this.tempFilePath = tempFilePath;
-
-    // マルチバイト文字が chunk 境界で分断されないよう、ストリーム側でデコードする
-    process.stdout?.setEncoding?.('utf8');
-    process.stderr?.setEncoding?.('utf8');
-
-    // Setup stdout handler
-    process.stdout?.on('data', (data: string | Buffer) => {
-      this.callbacks.onStdout(this.sessionId, data.toString());
-      this.pauseIfCongested();
-    });
-
-    // Setup stderr handler
-    process.stderr?.on('data', (data: string | Buffer) => {
-      this.callbacks.onStderr(this.sessionId, data.toString());
-      this.pauseIfCongested();
-    });
-
-    // BUG FIX: stdin の 'error' にリスナーがなく、すぐ終了するプロセスへ大きな入力を書き込むと
-    // EPIPE が未処理の 'error' となりサーバプロセスが停止していた。
-    // 書き込み先が既に閉じていること自体は異常ではないため、EPIPE は無視し、それ以外は記録する。
-    process.stdin?.on('error', (err: NodeJS.ErrnoException) => {
-      if (err.code !== 'EPIPE') {
-        console.error(`stdin error (session ${this.sessionId}):`, err);
-      }
-    });
-
-    // 送信待ちが捌けたら出力の読み取りを再開する
-    this.unsubscribeDrain =
-      flowControl?.onDrain(() => this.resumeIfPossible()) ?? null;
-
-    // Setup close handler
-    // BUG FIX: 'exit' イベントは stdio ストリームの読み取り完了を保証しない。
-    // 'close' イベントは stdio が閉じた後に発火するため、全 stdout/stderr データの
-    // 受信を保証できる。'exit' を使うとコンパイル出力が欠損し実行に失敗する原因になっていた。
-    process.on('close', (code: number | null) => {
-      this.finalize(code, code === 0 ? 'finished' : 'error');
-    });
-
-    // BUG FIX: ChildProcess の 'error' イベントにリスナーがなく、spawn 失敗（EACCES / EAGAIN 等）
-    // で未処理の 'error' となりサーバプロセスが停止していた。また spawn 失敗では 'close' が
-    // 発火しないことがあり、一時ファイルとタイマーと実行枠が解放されなかった。
-    // 解決策として 'error' でも冪等な finalize() を呼ぶ。
-    process.on('error', (err: Error) => {
-      if (this.finalized) return;
-      this.callbacks.onStderr(this.sessionId, `${err.message}\n`);
-      this.finalize(null, 'error');
-    });
-
-    // Setup timeout
-    this.timeoutHandle = setTimeout(() => {
-      if (!this.finalized) {
-        this.callbacks.onStderr(
-          this.sessionId,
-          `\nProcess timeout (${this.config.nospaceTimeout / 1000}s). Killing...\n`
-        );
-        this.kill();
-      }
-    }, this.config.nospaceTimeout);
-  }
-
-  get status(): SessionStatus {
-    return this._status;
-  }
-
-  get exitCode(): number | null {
-    return this._exitCode;
-  }
-
-  /**
-   * プロセスを終了させる。SIGTERM を送り、一定時間内に終了しなければ SIGKILL を送る。
-   *
-   * BUG FIX: 以前は `process.killed` で終了済みかを判定していた。ChildProcess.killed は
-   * 「シグナルの送信に成功した」ことを表し、プロセスの終了を意味しない。SIGTERM の送信直後に
-   * true になるため、2 秒後の `!process.killed` は常に偽で SIGKILL が送られず、SIGTERM を
-   * 無視するプロセスが残り続けて実行枠も戻らなかった。また終了済みのセッションに kill() を
-   * 呼ぶと status が 'killed' に書き換わっていた。
-   * 解決策として、終了済みかは finalize() の完了（finalized）で判定し、
-   * フォールバックのタイマーは cleanup() で解除する。
-   */
-  kill(): void {
-    if (this.finalized || this.killRequested || !this.process) return;
-    this.killRequested = true;
-    this._status = 'killed';
-    // 一時停止中のままだと残りの出力が読まれず 'close' が来ないため、読み取りを再開する
-    this.resumeStreams();
-    this.process.kill('SIGTERM');
-
-    // Fallback to SIGKILL after 2 seconds
-    this.killFallbackHandle = setTimeout(() => {
-      this.killFallbackHandle = null;
-      if (!this.finalized) {
-        this.process?.kill('SIGKILL');
-      }
-    }, 2000);
-  }
-
-  sendStdin(data: string): void {
-    if (this.process && this.process.stdin && !this.process.stdin.destroyed) {
-      this.process.stdin.write(data);
-    }
-  }
-
-  closeStdin(): void {
-    if (this.process && this.process.stdin && !this.process.stdin.destroyed) {
-      this.process.stdin.end();
-    }
-  }
-
-  /**
-   * 終了処理。'close' と 'error' の両方から呼ばれるため冪等にする。
-   * 一時ファイル・タイマー・実行枠・背圧リスナーを解放し、onExit を一度だけ通知する。
-   */
-  private finalize(code: number | null, status: SessionStatus): void {
-    if (this.finalized) return;
-    this.finalized = true;
-    this._exitCode = code;
-    // Don't overwrite 'killed' status
-    if (this._status !== 'killed') {
-      this._status = status;
-    }
-    this.cleanup();
-    this.releaseSlot();
-    this.callbacks.onExit(this.sessionId, this._status, code);
-    this.resolveClosed();
-  }
-
-  /**
-   * 送信待ちが溜まっていれば、子プロセスの出力読み取りを止める。
-   * パイプが満杯になると子プロセスの write がブロックされ、サーバ内に出力が溜まり続けない。
-   */
-  private pauseIfCongested(): void {
-    if (this.paused || this._status === 'killed' || !this.flowControl) return;
-    if (this.flowControl.isCongested()) {
-      this.paused = true;
-      this.process?.stdout?.pause?.();
-      this.process?.stderr?.pause?.();
-    }
-  }
-
-  private resumeIfPossible(): void {
-    if (!this.paused || !this.flowControl) return;
-    if (!this.flowControl.isCongested()) {
-      this.resumeStreams();
-    }
-  }
-
-  private resumeStreams(): void {
-    if (!this.paused) return;
-    this.paused = false;
-    this.process?.stdout?.resume?.();
-    this.process?.stderr?.resume?.();
-  }
-
-  private cleanup(): void {
-    if (this.timeoutHandle) {
-      clearTimeout(this.timeoutHandle);
-      this.timeoutHandle = null;
-    }
-    if (this.killFallbackHandle) {
-      clearTimeout(this.killFallbackHandle);
-      this.killFallbackHandle = null;
-    }
-    this.unsubscribeDrain?.();
-    this.unsubscribeDrain = null;
-
-    // Delete temporary file
-    try {
-      if (this.fs.existsSync(this.tempFilePath)) {
-        this.fs.unlinkSync(this.tempFilePath);
-      }
-    } catch (error) {
-      console.error(`Failed to delete temp file ${this.tempFilePath}:`, error);
-    }
-  }
-}
-
-/** Nospace CLI の実行セッションを管理するサービス */
 export class NospaceExecutionService {
   private sessions = new Map<string, NospaceSession>();
   /**
@@ -303,13 +73,7 @@ export class NospaceExecutionService {
   private liveSessions = new Set<NospaceSession>();
   private shuttingDown = false;
   private readonly limiter: ExecutionSlotLimiter;
-
-  /** CLI がサポートするコンパイルターゲットのセット（WASM 専用の ex-ws を除く） */
-  private static readonly SUPPORTED_COMPILE_TARGETS = new Set([
-    'ws',
-    'mnemonic',
-    'json',
-  ]);
+  private readonly tempFiles: TempSourceFileStore;
 
   constructor(
     private readonly config: ExecutionConfig,
@@ -319,6 +83,7 @@ export class NospaceExecutionService {
   ) {
     this.limiter =
       limiter ?? new ExecutionSlotLimiter(config.nospaceMaxProcesses);
+    this.tempFiles = new TempSourceFileStore(fs);
   }
 
   /**
@@ -342,26 +107,7 @@ export class NospaceExecutionService {
       );
     }
 
-    const args: string[] = [];
-
-    if (options.debug) {
-      args.push('--debug');
-    }
-    if (options.strictHeap) {
-      args.push('--strict-heap');
-    }
-    if (options.randomizeHeap) {
-      args.push('--randomize-heap');
-    }
-    if (options.maxMemoryCells !== undefined) {
-      args.push('--max-memory-cells', String(options.maxMemoryCells));
-    }
-
-    // whitespace20 が受け付ける --std-ext は debug のみ（alloc はコンパイル時の拡張）。
-    // コンパイラと VM で揃えないと __assert / __trace が黙って無効になる。
-    if (options.stdExtensions?.includes('debug')) {
-      args.push('--std-ext', 'debug');
-    }
+    const args = buildRunArgs(options);
 
     return this.spawnSession(
       code,
@@ -385,9 +131,7 @@ export class NospaceExecutionService {
     flowControl?: OutputFlowControl
   ): NospaceSession {
     // Validate compile target: ex-ws is WASM-only and not supported by CLI
-    if (
-      !NospaceExecutionService.SUPPORTED_COMPILE_TARGETS.has(options.target)
-    ) {
+    if (!isCliCompileTarget(options.target)) {
       return this.failSession(
         randomUUID(),
         `Unsupported compile target: ${options.target}\n`,
@@ -395,15 +139,7 @@ export class NospaceExecutionService {
       );
     }
 
-    const args: string[] = [];
-    args.push('--std', options.language);
-    args.push('--target', options.target);
-
-    // BUG FIX: stdExtensions が CLI に渡されておらず、alloc 等の標準拡張を使うコードの
-    // コンパイルが失敗していた。CLI は --std-ext <ext> を複数指定可能。
-    for (const ext of options.stdExtensions ?? []) {
-      args.push('--std-ext', ext);
-    }
+    const args = buildCompileArgs(options);
 
     return this.spawnSession(
       code,
@@ -507,15 +243,11 @@ export class NospaceExecutionService {
     }
 
     const sessionId = randomUUID();
-    const tmpDir = './tmp';
-    const tempFilePath = join(tmpDir, `nospace-${sessionId}${sourceExt}`);
 
     // Write code to temporary file
+    let tempFilePath: string;
     try {
-      if (!this.fs.existsSync(tmpDir)) {
-        this.fs.mkdirSync(tmpDir, { recursive: true });
-      }
-      this.fs.writeFileSync(tempFilePath, code, 'utf8');
+      tempFilePath = this.tempFiles.write(sessionId, code, sourceExt);
     } catch (error) {
       releaseSlot();
       return this.failSession(
@@ -525,18 +257,10 @@ export class NospaceExecutionService {
       );
     }
 
-    // Append file path to args
-    args.push(tempFilePath);
-
     // Check if binary exists
     if (!this.fs.existsSync(binPath)) {
       releaseSlot();
-      // Cleanup temp file
-      try {
-        this.fs.unlinkSync(tempFilePath);
-      } catch {
-        // 一時ファイルの削除失敗は無視する
-      }
+      this.tempFiles.remove(tempFilePath);
       return this.failSession(
         sessionId,
         `${binName} binary not found at: ${binPath}\n`,
@@ -547,14 +271,10 @@ export class NospaceExecutionService {
     // Spawn process
     let process: ChildProcess;
     try {
-      process = this.spawner.spawn(binPath, args);
+      process = this.spawner.spawn(binPath, [...args, tempFilePath]);
     } catch (error) {
       releaseSlot();
-      try {
-        this.fs.unlinkSync(tempFilePath);
-      } catch {
-        // 一時ファイルの削除失敗は無視する
-      }
+      this.tempFiles.remove(tempFilePath);
       return this.failSession(
         sessionId,
         `Failed to start process: ${error}\n`,
@@ -562,14 +282,16 @@ export class NospaceExecutionService {
       );
     }
 
-    const session = new NospaceSessionImpl(
+    const session = new ProcessNospaceSession(
       sessionId,
       process,
-      tempFilePath,
       callbacks,
-      this.config,
-      this.fs,
-      releaseSlot,
+      { timeoutMs: this.config.nospaceTimeout },
+      // finalize() から一度だけ呼ばれる。一時ファイルの削除 → 実行枠の解放の順（以前の cleanup と同じ）
+      () => {
+        this.tempFiles.remove(tempFilePath);
+        releaseSlot();
+      },
       flowControl
     );
 
@@ -580,5 +302,3 @@ export class NospaceExecutionService {
     return session;
   }
 }
-
-export { ExecutionLimitError };
