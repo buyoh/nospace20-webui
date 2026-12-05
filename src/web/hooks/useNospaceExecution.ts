@@ -42,8 +42,8 @@ export type { BackendFactory };
 export interface UseNospaceExecutionResult {
   /** 実行中またはコンパイル中かどうか */
   isRunning: boolean;
-  /** ソースコードをコンパイルする */
-  handleCompile: () => void;
+  /** ソースコードをコンパイルする。コンパイルを開始したら true（準備未完了・実行中・開始失敗は false） */
+  handleCompile: () => boolean;
   /** コンパイル済みコードを実行する（Whitespace ターゲット時のみ） */
   handleRunCompileOutput: (compiledCode: string, stdinData?: string) => void;
   /** 実行中のプロセスを停止する */
@@ -102,9 +102,7 @@ export function useNospaceExecution(
   // バックエンドのライフサイクル管理とイベント配線は useExecutionBackend に委譲
   const {
     backendRef,
-    compileTargetRef,
-    compileHadErrorRef,
-    prevStatusRef,
+    compileSession,
     retry: retryBackend,
   } = useExecutionBackend(flavor, backendFactory);
 
@@ -119,8 +117,7 @@ export function useNospaceExecution(
   const handleStartFailure = useCallback(
     (err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
-      compileTargetRef.current = null;
-      prevStatusRef.current = null;
+      compileSession.abort();
       setExecutionStatus('error');
       setOutputEntries((prev) =>
         appendOutputEntry(prev, {
@@ -130,7 +127,7 @@ export function useNospaceExecution(
         })
       );
     },
-    [setExecutionStatus, setOutputEntries]
+    [compileSession, setExecutionStatus, setOutputEntries]
   );
 
   // BUG FIX: 以前は flavor が wasm になると executionOptions.inputMode を 'batch' に書き換える effect があり、
@@ -149,14 +146,15 @@ export function useNospaceExecution(
     [compileOptions, compileOptionChoices]
   );
 
-  const handleCompile = useCallback(() => {
+  const handleCompile = useCallback((): boolean => {
     const backend = backendRef.current;
-    if (!backend || !backend.isReady() || !backendReady || isRunning) return;
+    if (!backend || !backend.isReady() || !backendReady || isRunning) {
+      return false;
+    }
 
-    // 出力の記録先のターゲットは、送信するものと同じ実効値にする
-    compileTargetRef.current = effectiveCompileOptions.target;
-    compileHadErrorRef.current = false;
-    prevStatusRef.current = 'compiling';
+    // 出力の記録先のターゲットは、送信するものと同じ実効値にする。atom の生の target を使うと、
+    // websocket で atom が ex-ws のまま ws でコンパイルしたとき ex-ws と記録され、Run が無効になる
+    compileSession.begin(effectiveCompileOptions.target);
     setCompileOutput(null);
     setCompileErrors([]);
     setCompileStatus(null);
@@ -167,8 +165,11 @@ export function useNospaceExecution(
     } catch (err) {
       setCompileStatus('error');
       handleStartFailure(err);
+      return false;
     }
+    return true;
   }, [
+    compileSession,
     sourceCode,
     effectiveCompileOptions,
     isRunning,
@@ -187,7 +188,7 @@ export function useNospaceExecution(
       const backend = backendRef.current;
       if (!backend || !backend.isReady() || !backendReady || isRunning) return;
 
-      compileTargetRef.current = null;
+      compileSession.abort();
       setOutputEntries([]);
       setExecutionStatus('running');
       try {
@@ -212,6 +213,7 @@ export function useNospaceExecution(
       }
     },
     [
+      compileSession,
       executionOptions,
       effectiveCompileOptions.stdExtensions,
       isRunning,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { flavorAtom } from '../stores/flavorAtom';
 import { operationModeAtom } from '../stores/testEditorAtom';
@@ -19,6 +19,7 @@ import {
   useNospaceExecution,
   type BackendFactory,
 } from '../hooks/useNospaceExecution';
+import { useCompileAndRun } from '../hooks/useCompileAndRun';
 import { TestEditorContainer } from './TestEditorContainer';
 import './styles/ExecutionContainer.scss';
 
@@ -64,9 +65,6 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
   const setSourceCode = useSetAtom(sourceCodeAtom);
   const [compileOutputCollapsed, setCompileOutputCollapsed] = useState(true);
 
-  // Compile/Run: コンパイル完了後に自動実行するためのペンディング入力データ。null は待機中でないことを示す
-  const pendingAutoRunRef = useRef<{ batchInput: string } | null>(null);
-
   const {
     isRunning,
     handleCompile,
@@ -87,11 +85,13 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
 
   const backendReady = backendState.kind === 'ready';
 
-  // flavor が変わると backend が作り直されるため、旧 backend のコンパイルを待っていた自動実行を破棄する
-  // （残ると、次の ws コンパイル成功時に意図しない自動実行が起きる）
-  useEffect(() => {
-    pendingAutoRunRef.current = null;
-  }, [flavor]);
+  const { compileAndRun } = useCompileAndRun({
+    flavor,
+    compileStatus,
+    compileOutput,
+    handleCompile,
+    handleRunCompileOutput,
+  });
 
   // コンパイル成功後はパネルを折りたたむ、エラー時は展開する
   useEffect(() => {
@@ -101,18 +101,6 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
       setCompileOutputCollapsed(false);
     }
   }, [compileStatus]);
-
-  // Compile/Run: コンパイル完了後に自動的にコンパイル済みコードを実行する
-  useEffect(() => {
-    if (pendingAutoRunRef.current === null) return;
-    if (compileStatus === 'success' && compileOutput?.target === 'ws') {
-      const { batchInput: pendingInput } = pendingAutoRunRef.current;
-      pendingAutoRunRef.current = null;
-      handleRunCompileOutput(compileOutput.output, pendingInput);
-    } else if (compileStatus === 'error') {
-      pendingAutoRunRef.current = null;
-    }
-  }, [compileStatus, compileOutput, handleRunCompileOutput]);
 
   // WASM flavor は test-editor 非対応のため compile に強制リダイレクト
   useEffect(() => {
@@ -134,10 +122,7 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
   };
 
   /** コンパイル完了後に自動実行する（Run タブの Compile/Run ボタン用） */
-  const handleCompileAndRun = () => {
-    pendingAutoRunRef.current = { batchInput };
-    handleCompile();
-  };
+  const handleCompileAndRun = () => compileAndRun(batchInput);
 
   // Run タブはコンパイル済みコードを batch で実行するため、入力モードは効果がなく表示しない
   const runTabVisibility: ExecutionOptionsVisibility = {

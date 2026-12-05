@@ -11,6 +11,7 @@ import '@testing-library/jest-dom';
 import { flavorAtom } from '../../web/stores/flavorAtom';
 import { operationModeAtom } from '../../web/stores/testEditorAtom';
 import { compileOutputAtom } from '../../web/stores/compileOutputAtom';
+import { compileOptionsAtom } from '../../web/stores/optionsAtom';
 import type { ExecutionBackend } from '../../web/services/ExecutionBackend';
 import type {
   OutputEntry,
@@ -57,6 +58,45 @@ class FakeExecutionBackend implements ExecutionBackend {
     ) => void
   ): void {}
   onCompileErrors(_callback: (errors: any[]) => void): void {}
+}
+
+/**
+ * WASM と同じく、compile() の中で完了通知まで同期的に行う Fake backend。
+ * run() の呼び出しを記録する（自動実行の検証用）
+ */
+class SyncCompilingBackend extends FakeExecutionBackend {
+  runCalls: Array<[string, string | undefined]> = [];
+  compileCount = 0;
+  private outputCallback: ((entry: OutputEntry) => void) | null = null;
+  private statusCallback:
+    | ((status: ExecutionStatus, sessionId: string) => void)
+    | null = null;
+
+  onOutput(callback: (entry: OutputEntry) => void): void {
+    this.outputCallback = callback;
+  }
+  onStatusChange(
+    callback: (status: ExecutionStatus, sessionId: string) => void
+  ): void {
+    this.statusCallback = callback;
+  }
+  compile(_code: string, options: any): void {
+    const id = `c${++this.compileCount}`;
+    this.statusCallback?.('compiling', id);
+    this.outputCallback?.({
+      type: 'stdout',
+      data: `${options.target}-output-${this.compileCount}`,
+      timestamp: 0,
+    });
+    this.statusCallback?.('finished', id);
+  }
+  run(code: string, _options: any, stdinData?: string): void {
+    this.runCalls.push([code, stdinData]);
+    // 実行もすぐに終わったことにする（次の操作が実行中として拒否されないように）
+    const id = `r${this.runCalls.length}`;
+    this.statusCallback?.('running', id);
+    this.statusCallback?.('finished', id);
+  }
 }
 
 const fakeBackendFactory = async (
@@ -266,6 +306,85 @@ describe('ExecutionContainer', () => {
       });
 
       expect(store.get(operationModeAtom)).toBe('compile');
+    });
+  });
+
+  describe('Compile/Run の自動実行', () => {
+    function renderWithBackend(
+      store: ReturnType<typeof createStore>,
+      backend: ExecutionBackend
+    ) {
+      return render(
+        <Provider store={store}>
+          <ExecutionContainer
+            backendFactory={async () => backend}
+            components={fakeComponents}
+          />
+        </Provider>
+      );
+    }
+
+    function setTarget(
+      store: ReturnType<typeof createStore>,
+      target: 'ws' | 'mnemonic'
+    ) {
+      store.set(compileOptionsAtom, {
+        ...store.get(compileOptionsAtom),
+        target,
+      });
+    }
+
+    it('BUG: ws 以外のターゲットで Compile/Run が成功した後、Compile だけを押しても自動実行されない', async () => {
+      // 以前は ws 以外のターゲットで成功すると待機が残り、後で Compile だけを押したときに実行されていた
+      const store = createStore();
+      store.set(flavorAtom, 'wasm');
+      store.set(operationModeAtom, 'run');
+      setTarget(store, 'mnemonic');
+      const backend = new SyncCompilingBackend();
+      const { container } = await act(async () =>
+        renderWithBackend(store, backend)
+      );
+
+      await act(async () => {
+        fireEvent.click(container.querySelector('.btn-compile-and-run')!);
+      });
+      expect(backend.compileCount).toBe(1);
+      expect(backend.runCalls).toEqual([]);
+
+      setTarget(store, 'ws');
+      await act(async () => {
+        store.set(operationModeAtom, 'compile');
+      });
+      await act(async () => {
+        fireEvent.click(container.querySelector('.btn-compile')!);
+      });
+
+      expect(backend.compileCount).toBe(2);
+      expect(store.get(compileOutputAtom)?.target).toBe('ws');
+      expect(backend.runCalls).toEqual([]);
+    });
+
+    it('同期的に完了するコンパイルで、2 回続けて Compile/Run したとき 2 回とも自動実行される', async () => {
+      const store = createStore();
+      store.set(flavorAtom, 'wasm');
+      store.set(operationModeAtom, 'run');
+      setTarget(store, 'ws');
+      const backend = new SyncCompilingBackend();
+      const { container } = await act(async () =>
+        renderWithBackend(store, backend)
+      );
+
+      await act(async () => {
+        fireEvent.click(container.querySelector('.btn-compile-and-run')!);
+      });
+      await act(async () => {
+        fireEvent.click(container.querySelector('.btn-compile-and-run')!);
+      });
+
+      expect(backend.runCalls.map(([code]) => code)).toEqual([
+        'ws-output-1',
+        'ws-output-2',
+      ]);
     });
   });
 });

@@ -17,7 +17,7 @@ import {
 import { compileErrorsAtom } from '../stores/compileErrorsAtom';
 import type { ExecutionBackend } from '../services/ExecutionBackend';
 import type { Flavor } from '../stores/flavorAtom';
-import type { CompileTarget } from '../../interfaces/NospaceTypes';
+import { CompileSessionTracker } from '../libs/compileSession';
 import {
   appendOutputEntry,
   DEFAULT_OUTPUT_LIMITS,
@@ -32,21 +32,10 @@ export interface UseExecutionBackendResult {
   /** 現在アクティブなバックエンドへの参照 */
   backendRef: React.MutableRefObject<ExecutionBackend | null>;
   /**
-   * コンパイル中のターゲット。
-   * null 以外の場合、stdout を compileOutputAtom にルーティングする。
-   * handleCompile から書き込まれる。
+   * コンパイルセッションの追跡。stdout の振り分けとコンパイル完了の判定に使う。
+   * handleCompile が begin()、開始失敗・コンパイル済みコードの実行時に abort() を呼ぶ
    */
-  compileTargetRef: React.MutableRefObject<CompileTarget | null>;
-  /**
-   * コンパイル中にエラーが発生したかどうかを追跡する。
-   * handleCompile から false にリセットされ、onCompileErrors から true に設定される。
-   */
-  compileHadErrorRef: React.MutableRefObject<boolean>;
-  /**
-   * 直前の executionStatus を追跡する（コンパイル完了検出用）。
-   * handleCompile から 'compiling' に設定される。
-   */
-  prevStatusRef: React.MutableRefObject<string | null>;
+  compileSession: CompileSessionTracker;
   /** バックエンドを破棄して再生成・再初期化する（初期化失敗時の再試行用） */
   retry: () => void;
 }
@@ -82,12 +71,12 @@ export function useExecutionBackend(
   const setBackendCompileChoices = useSetAtom(backendCompileChoicesAtom);
 
   const backendRef = useRef<ExecutionBackend | null>(null);
-  /** コンパイル中のターゲット。null 以外の場合、stdout を compileOutputAtom にルーティングする */
-  const compileTargetRef = useRef<CompileTarget | null>(null);
-  /** コンパイル中にエラーが発生したかどうかを追跡する */
-  const compileHadErrorRef = useRef(false);
-  /** 直前の executionStatus を追跡する（コンパイル完了検出用） */
-  const prevStatusRef = useRef<string | null>(null);
+  // 初回の描画でだけ生成する（useRef の初期値に new を書くと、描画のたびに生成されるため）
+  const compileSessionRef = useRef<CompileSessionTracker | null>(null);
+  if (compileSessionRef.current === null) {
+    compileSessionRef.current = new CompileSessionTracker();
+  }
+  const compileSession = compileSessionRef.current;
   /** 出力の保持上限（effect の再実行を避けるため ref で参照する） */
   const outputLimitsRef = useRef(outputLimits);
   outputLimitsRef.current = outputLimits;
@@ -120,9 +109,7 @@ export function useExecutionBackend(
       setCurrentSessionId(null);
       setCompileStatus(null);
       setBackendCompileChoices(null);
-      compileTargetRef.current = null;
-      compileHadErrorRef.current = false;
-      prevStatusRef.current = null;
+      compileSession.abort();
     }
     lastFlavorRef.current = flavor;
     setBackendState({ kind: 'initializing' });
@@ -140,10 +127,11 @@ export function useExecutionBackend(
         // それ以外は outputEntriesAtom に送る
         backend.onOutput((entry) => {
           if (isStale()) return;
-          if (compileTargetRef.current !== null && entry.type === 'stdout') {
+          const compileTarget = compileSession.target;
+          if (compileTarget !== null && entry.type === 'stdout') {
             setCompileOutput((prev) => ({
               output: (prev?.output ?? '') + entry.data,
-              target: compileTargetRef.current!,
+              target: compileTarget,
             }));
           } else {
             setOutputEntries((prev) =>
@@ -154,20 +142,9 @@ export function useExecutionBackend(
 
         backend.onStatusChange((status, sessionId, exitCode) => {
           if (isStale()) return;
-          // コンパイル完了後に compileTargetRef をリセット
-          if (status !== 'compiling') {
-            compileTargetRef.current = null;
-            // compiling → 非compiling の遷移を検出してコンパイルステータスを確定する。
-            // 構造化エラーがなくても、error / killed（切断・サーバエラー等）で終わった場合は失敗とする
-            if (prevStatusRef.current === 'compiling') {
-              const failed =
-                compileHadErrorRef.current ||
-                status === 'error' ||
-                status === 'killed';
-              setCompileStatus(failed ? 'error' : 'success');
-            }
-          }
-          prevStatusRef.current = status;
+          // コンパイル中に非 compiling の status を受け取ったら、コンパイルの成否を確定する
+          const result = compileSession.handleStatus(status);
+          if (result) setCompileStatus(result);
           setExecutionStatus(status);
           setCurrentSessionId(sessionId);
           if (exitCode !== undefined) {
@@ -178,10 +155,8 @@ export function useExecutionBackend(
         backend.onCompileErrors((errors) => {
           if (isStale()) return;
           setCompileErrors(errors);
-          if (errors.length > 0) {
-            // エラー発生を記録（コンパイル完了時にステータスを 'error' に設定するため）
-            compileHadErrorRef.current = true;
-          }
+          // エラー発生を記録（コンパイル完了時にステータスを 'error' に設定するため）
+          compileSession.recordErrors(errors.length);
         });
 
         backend.onConnectionChange?.((state) => {
@@ -245,13 +220,12 @@ export function useExecutionBackend(
     setExitCode,
     setBackendState,
     setBackendCompileChoices,
+    compileSession,
   ]);
 
   return {
     backendRef,
-    compileTargetRef,
-    compileHadErrorRef,
-    prevStatusRef,
+    compileSession,
     retry,
   };
 }

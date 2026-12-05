@@ -226,7 +226,7 @@ describe('useExecutionBackend', () => {
     ]);
   });
 
-  it('compileTargetRef が設定された状態では stdout が compileOutputAtom にルーティングされる', async () => {
+  it('コンパイル中は stdout が compileOutputAtom にルーティングされる', async () => {
     const { store, wrapper } = createTestWrapper();
 
     const { result } = renderHook(
@@ -235,13 +235,17 @@ describe('useExecutionBackend', () => {
     );
     await waitFor(() => expect(fakeBackend.initCalled).toBe(true));
 
-    // compileTargetRef を手動で設定（handleCompile 相当）
+    // handleCompile 相当
     act(() => {
-      result.current.compileTargetRef.current = 'ws';
+      result.current.compileSession.begin('ws');
     });
 
     act(() => {
-      fakeBackend.triggerOutput({ type: 'stdout', data: 'compiled\n' });
+      fakeBackend.triggerOutput({
+        type: 'stdout',
+        data: 'compiled\n',
+        timestamp: 0,
+      });
     });
 
     expect(store.get(outputEntriesAtom)).toEqual([]);
@@ -291,8 +295,7 @@ describe('useExecutionBackend', () => {
 
     act(() => {
       // handleCompile 相当の操作
-      result.current.prevStatusRef.current = 'compiling';
-      result.current.compileHadErrorRef.current = false;
+      result.current.compileSession.begin('ws');
     });
 
     act(() => {
@@ -312,8 +315,8 @@ describe('useExecutionBackend', () => {
     await waitFor(() => expect(fakeBackend.initCalled).toBe(true));
 
     act(() => {
-      result.current.prevStatusRef.current = 'compiling';
-      result.current.compileHadErrorRef.current = true;
+      result.current.compileSession.begin('ws');
+      fakeBackend.triggerCompileErrors([{ line: 1, message: 'e' }]);
     });
 
     act(() => {
@@ -336,11 +339,16 @@ describe('useExecutionBackend', () => {
 
     const errors = [{ line: 1, message: 'syntax error' }];
     act(() => {
+      result.current.compileSession.begin('ws');
       fakeBackend.triggerCompileErrors(errors);
     });
 
     expect(store.get(compileErrorsAtom)).toEqual(errors);
-    expect(result.current.compileHadErrorRef.current).toBe(true);
+    // 構造化エラーが記録され、コンパイルの終了時に error になる
+    act(() => {
+      fakeBackend.triggerStatusChange('finished', 's');
+    });
+    expect(store.get(compileStatusAtom)).toBe('error');
   });
 
   // ─── アンマウント ────────────────────────────────────────────────
@@ -535,7 +543,7 @@ describe('useExecutionBackend', () => {
       expect(store.get(outputEntriesAtom)).toEqual([]);
     });
 
-    it('flavor 切り替えで実行状態・コンパイル状態・追跡 ref がリセットされる', async () => {
+    it('flavor 切り替えで実行状態・コンパイル状態・コンパイルの追跡がリセットされる', async () => {
       const { store, wrapper } = createTestWrapper();
       const second = new FakeExecutionBackend();
       let calls = 0;
@@ -550,8 +558,7 @@ describe('useExecutionBackend', () => {
         expect(result.current.backendRef.current).toBe(fakeBackend)
       );
       // websocket でコンパイル中
-      result.current.compileTargetRef.current = 'ws';
-      result.current.prevStatusRef.current = 'compiling';
+      result.current.compileSession.begin('ws');
       act(() => fakeBackend.triggerStatusChange('compiling', 's'));
       expect(store.get(executionStatusAtom)).toBe('compiling');
 
@@ -562,8 +569,10 @@ describe('useExecutionBackend', () => {
       );
       expect(store.get(executionStatusAtom)).toBe('idle');
       expect(store.get(compileStatusAtom)).toBeNull();
-      expect(result.current.compileTargetRef.current).toBeNull();
-      expect(result.current.prevStatusRef.current).toBeNull();
+      expect(result.current.compileSession.target).toBeNull();
+      // 新しい backend の終了通知でコンパイル結果が確定しない
+      act(() => second.triggerStatusChange('finished', 's2'));
+      expect(store.get(compileStatusAtom)).toBeNull();
     });
 
     it('接続状態の変化が backendState に反映される', async () => {
@@ -596,8 +605,7 @@ describe('useExecutionBackend', () => {
       await waitFor(() =>
         expect(result.current.backendRef.current).toBe(fakeBackend)
       );
-      result.current.prevStatusRef.current = 'compiling';
-      result.current.compileTargetRef.current = 'ws';
+      result.current.compileSession.begin('ws');
       act(() => fakeBackend.triggerStatusChange('compiling', 's'));
 
       // 切断・サーバエラーなど（構造化エラーなし）

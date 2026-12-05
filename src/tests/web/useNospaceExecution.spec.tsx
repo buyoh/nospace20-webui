@@ -894,4 +894,46 @@ describe('useNospaceExecution', () => {
       );
     });
   });
+
+  describe('handleCompile の戻り値', () => {
+    it('backend が準備できていない場合は false を返し、compile を呼ばない', () => {
+      const { wrapper } = createTestWrapper();
+      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
+        wrapper,
+      });
+
+      let started: boolean | undefined;
+      act(() => {
+        started = result.current.handleCompile();
+      });
+
+      expect(started).toBe(false);
+      expect(fakeBackend.compileCalls).toHaveLength(0);
+    });
+
+    it('コンパイルを開始したら true、backend が例外を投げたら false を返す', async () => {
+      const { store, wrapper } = createTestWrapper();
+      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
+        wrapper,
+      });
+      await waitFor(() =>
+        expect(store.get(backendStateAtom)).toEqual({ kind: 'ready' })
+      );
+
+      let started: boolean | undefined;
+      act(() => {
+        started = result.current.handleCompile();
+      });
+      expect(started).toBe(true);
+
+      act(() => {
+        fakeBackend.triggerStatusChange('finished', 's');
+      });
+      fakeBackend.throwOnStart = new Error('Socket not connected');
+      act(() => {
+        started = result.current.handleCompile();
+      });
+      expect(started).toBe(false);
+    });
+  });
 });
