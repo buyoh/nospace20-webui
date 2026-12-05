@@ -1,5 +1,11 @@
 import { Request, Response } from 'express';
 import { TestController } from '../../app/Controllers/TestController';
+import {
+  InvalidTestRequestError,
+  TestFileConflictError,
+  TestFileNotFoundError,
+  TestPathOutsideError,
+} from '../../app/Services/TestFileErrors';
 import type {
   TestTreeNode,
   TestCaseResponse,
@@ -156,7 +162,9 @@ describe('TestController', () => {
 
     it('should return 404 when test file not found', async () => {
       const service = new FakeTestFileService();
-      service.shouldThrow = new Error('Test file not found: passes/test1');
+      service.shouldThrow = new TestFileNotFoundError(
+        'Test file not found: passes/test1'
+      );
 
       const controller = new TestController(service as any);
       const req = createFakeRequest({ 0: 'passes/test1' });
@@ -174,7 +182,9 @@ describe('TestController', () => {
 
     it('should return 400 on path traversal', async () => {
       const service = new FakeTestFileService();
-      service.shouldThrow = new Error('Path traversal is not allowed');
+      service.shouldThrow = new TestPathOutsideError(
+        'Path traversal is not allowed'
+      );
 
       const controller = new TestController(service as any);
       const req = createFakeRequest({ 0: '../../../etc/passwd' });
@@ -234,7 +244,9 @@ describe('TestController', () => {
 
     it('should return 404 when test file not found', async () => {
       const service = new FakeTestFileService();
-      service.shouldThrow = new Error('Test file not found: passes/test1');
+      service.shouldThrow = new TestFileNotFoundError(
+        'Test file not found: passes/test1'
+      );
 
       const controller = new TestController(service as any);
       const req = createFakeRequest(
@@ -292,7 +304,9 @@ describe('TestController', () => {
 
     it('should return 409 when test file already exists', async () => {
       const service = new FakeTestFileService();
-      service.shouldThrow = new Error('Test file already exists: passes/test1');
+      service.shouldThrow = new TestFileConflictError(
+        'Test file already exists: passes/test1'
+      );
 
       const controller = new TestController(service as any);
       const req = createFakeRequest(
@@ -318,7 +332,9 @@ describe('TestController', () => {
   describe('入力形式エラーの応答', () => {
     it('更新時の形式エラー（型・パスの深さ）は 400 で原因を返す', async () => {
       const service = new FakeTestFileService();
-      service.shouldThrow = new Error('Invalid path: too many levels (max 8)');
+      service.shouldThrow = new InvalidTestRequestError(
+        'Invalid path: too many levels (max 8)'
+      );
       const controller = new TestController(service as any);
       const res = createFakeResponse();
 
@@ -335,7 +351,7 @@ describe('TestController', () => {
 
     it('作成時の形式エラーは 400 を返す', async () => {
       const service = new FakeTestFileService();
-      service.shouldThrow = new Error(
+      service.shouldThrow = new InvalidTestRequestError(
         'Invalid request: source must be a string'
       );
       const controller = new TestController(service as any);
@@ -351,7 +367,9 @@ describe('TestController', () => {
 
     it('シンボリックリンクによる testDir 外への脱出は 400 を返す', async () => {
       const service = new FakeTestFileService();
-      service.shouldThrow = new Error('Path is outside test directory');
+      service.shouldThrow = new TestPathOutsideError(
+        'Path is outside test directory'
+      );
       const controller = new TestController(service as any);
       const res = createFakeResponse();
 
@@ -361,6 +379,41 @@ describe('TestController', () => {
       );
 
       expect(res.statusCalls).toEqual([400]);
+    });
+  });
+
+  describe('エラークラスではない例外（回帰）', () => {
+    // 以前はメッセージの文字列でステータスを判定しており、サービスの外から来た例外の文言が
+    // 一致すると 404 / 400 を返し、内部エラーの詳細を利用者に返していた
+    it.each([
+      ['not found を含む', new Error('Test file not found: x')],
+      ['Invalid で始まる', new Error('Invalid something')],
+      ['traversal を含む', new Error('Path traversal is not allowed')],
+      ['already exists を含む', new Error('Test file already exists: x')],
+    ])('%s例外は 500 になり、メッセージを返さない', async (_label, error) => {
+      for (const handle of [
+        (c: TestController, res: Response) =>
+          c.handleGetTestCase(createFakeRequest({ 0: 'a/b' }), res),
+        (c: TestController, res: Response) =>
+          c.handleUpdateTestCase(
+            createFakeRequest({ 0: 'a/b' }, { source: 's' }),
+            res
+          ),
+        (c: TestController, res: Response) =>
+          c.handleCreateTestCase(
+            createFakeRequest({}, { path: 'a/b', source: 's' }),
+            res
+          ),
+      ]) {
+        const service = new FakeTestFileService();
+        service.shouldThrow = error;
+        const controller = new TestController(service as any);
+        const res = createFakeResponse();
+        await handle(controller, res);
+
+        expect(res.statusCalls).toEqual([500]);
+        expect(res.jsonCalls).toEqual([{ error: 'Internal server error' }]);
+      }
     });
   });
 });

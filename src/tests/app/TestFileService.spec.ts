@@ -3,6 +3,12 @@ import {
   TestFileSystem,
   MAX_PATH_DEPTH,
 } from '../../app/Services/TestFileService';
+import {
+  InvalidTestRequestError,
+  TestFileConflictError,
+  TestFileNotFoundError,
+  TestPathOutsideError,
+} from '../../app/Services/TestFileErrors';
 import type { Dirent, Stats } from 'fs';
 
 /** Fake Dirent implementation */
@@ -345,6 +351,9 @@ describe('TestFileService', () => {
       await expect(service.getTestCase('passes/nonexistent')).rejects.toThrow(
         'Test file not found: passes/nonexistent'
       );
+      await expect(service.getTestCase('passes/nonexistent')).rejects.toThrow(
+        TestFileNotFoundError
+      );
     });
   });
 
@@ -467,6 +476,9 @@ describe('TestFileService', () => {
           source: 'new source',
         })
       ).rejects.toThrow('Test file already exists: passes/test1');
+      await expect(
+        service.createTestCase({ path: 'passes/test1', source: 'new source' })
+      ).rejects.toThrow(TestFileConflictError);
     });
   });
 
@@ -478,6 +490,9 @@ describe('TestFileService', () => {
       await expect(
         service.getTestCase('passes/../../../etc/passwd')
       ).rejects.toThrow('Path traversal is not allowed');
+      await expect(
+        service.getTestCase('passes/../../../etc/passwd')
+      ).rejects.toThrow(TestPathOutsideError);
     });
 
     it('should reject absolute paths', async () => {
@@ -593,6 +608,9 @@ describe('TestFileService', () => {
       await expect(
         service.createTestCase({ path: deep(MAX_PATH_DEPTH + 1), source: 's' })
       ).rejects.toThrow('Invalid path: too many levels');
+      await expect(
+        service.createTestCase({ path: deep(MAX_PATH_DEPTH + 1), source: 's' })
+      ).rejects.toThrow(InvalidTestRequestError);
       expect(fs.listFiles()).toEqual([]);
     });
 

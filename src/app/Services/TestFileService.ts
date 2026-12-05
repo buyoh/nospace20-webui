@@ -13,6 +13,12 @@ import {
 } from 'fs';
 import { join, resolve, relative, sep, dirname, basename } from 'path';
 import { MAX_TEST_PATH_DEPTH } from '../../interfaces/TestTypes';
+import {
+  InvalidTestRequestError,
+  TestFileConflictError,
+  TestFileNotFoundError,
+  TestPathOutsideError,
+} from './TestFileErrors';
 import type {
   TestTreeNode,
   TestCaseResponse,
@@ -75,6 +81,9 @@ export class TestFileService {
 
   /**
    * 指定されたテストケースのソースと期待結果を読み取る
+   * @throws {TestFileNotFoundError} テストケースが存在しない場合
+   * @throws {TestPathOutsideError} パスがテストディレクトリの外を指す場合
+   * @throws {InvalidTestRequestError} パスの形式が不正な場合
    */
   async getTestCase(relativePath: string): Promise<TestCaseResponse> {
     const safePath = this.validatePath(relativePath);
@@ -83,7 +92,7 @@ export class TestFileService {
     const checkPath = join(absoluteTestDir, `${safePath}.check.json`);
 
     if (!this.fs.existsSync(nsPath)) {
-      throw new Error(`Test file not found: ${relativePath}`);
+      throw new TestFileNotFoundError(`Test file not found: ${relativePath}`);
     }
     this.assertInsideRealRoot(nsPath);
 
@@ -101,6 +110,9 @@ export class TestFileService {
 
   /**
    * テストケースを更新する
+   * @throws {TestFileNotFoundError} テストケースが存在しない場合
+   * @throws {TestPathOutsideError} パスがテストディレクトリの外を指す場合
+   * @throws {InvalidTestRequestError} パス・内容の形式が不正な場合
    */
   async updateTestCase(
     relativePath: string,
@@ -114,7 +126,7 @@ export class TestFileService {
     const checkPath = join(absoluteTestDir, `${safePath}.check.json`);
 
     if (!this.fs.existsSync(nsPath)) {
-      throw new Error(`Test file not found: ${relativePath}`);
+      throw new TestFileNotFoundError(`Test file not found: ${relativePath}`);
     }
     this.assertInsideRealRoot(nsPath);
     this.assertInsideRealRoot(checkPath);
@@ -137,6 +149,9 @@ export class TestFileService {
 
   /**
    * 新しいテストケースを作成する
+   * @throws {TestFileConflictError} テストケースが既に存在する場合
+   * @throws {TestPathOutsideError} パスがテストディレクトリの外を指す場合
+   * @throws {InvalidTestRequestError} パス・内容の形式が不正な場合
    */
   async createTestCase(data: TestCaseCreateRequest): Promise<void> {
     const safePath = this.validatePath(data.path);
@@ -146,7 +161,7 @@ export class TestFileService {
     const checkPath = join(absoluteTestDir, `${safePath}.check.json`);
 
     if (this.fs.existsSync(nsPath)) {
-      throw new Error(`Test file already exists: ${data.path}`);
+      throw new TestFileConflictError(`Test file already exists: ${data.path}`);
     }
 
     // Create parent directory if it doesn't exist
@@ -256,10 +271,14 @@ export class TestFileService {
    */
   private validateContent(data: { source?: unknown; check?: unknown }): void {
     if (typeof data?.source !== 'string') {
-      throw new Error('Invalid request: source must be a string');
+      throw new InvalidTestRequestError(
+        'Invalid request: source must be a string'
+      );
     }
     if (data.check !== undefined && typeof data.check !== 'string') {
-      throw new Error('Invalid request: check must be a string');
+      throw new InvalidTestRequestError(
+        'Invalid request: check must be a string'
+      );
     }
   }
 
@@ -268,18 +287,20 @@ export class TestFileService {
    */
   private validatePath(relativePath: string): string {
     if (typeof relativePath !== 'string' || relativePath === '') {
-      throw new Error('Invalid path: path must be a non-empty string');
+      throw new InvalidTestRequestError(
+        'Invalid path: path must be a non-empty string'
+      );
     }
 
     // Reject absolute paths
     if (relativePath.startsWith('/') || relativePath.startsWith('\\')) {
-      throw new Error('Absolute paths are not allowed');
+      throw new TestPathOutsideError('Absolute paths are not allowed');
     }
 
     // 要素ごとに検証する。`a..b` のような正当な名前を拒否せず、`..` 要素のみを拒否する
     const segments = relativePath.split('/');
     if (segments.includes('..')) {
-      throw new Error('Path traversal is not allowed');
+      throw new TestPathOutsideError('Path traversal is not allowed');
     }
     if (
       segments.some(
@@ -291,10 +312,14 @@ export class TestFileService {
           seg.includes('\0')
       )
     ) {
-      throw new Error('Invalid path: contains an empty or invalid segment');
+      throw new InvalidTestRequestError(
+        'Invalid path: contains an empty or invalid segment'
+      );
     }
     if (segments.length > MAX_PATH_DEPTH) {
-      throw new Error(`Invalid path: too many levels (max ${MAX_PATH_DEPTH})`);
+      throw new InvalidTestRequestError(
+        `Invalid path: too many levels (max ${MAX_PATH_DEPTH})`
+      );
     }
 
     // Resolve and ensure the path is within testDir
@@ -308,7 +333,7 @@ export class TestFileService {
       relativeToTestDir === '..' ||
       relativeToTestDir.startsWith('..' + sep)
     ) {
-      throw new Error('Path is outside test directory');
+      throw new TestPathOutsideError('Path is outside test directory');
     }
 
     return relativePath;
@@ -323,7 +348,7 @@ export class TestFileService {
     const realRoot = this.realResolve(resolve(this.testDir));
     const realTarget = this.realResolve(path);
     if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep)) {
-      throw new Error('Path is outside test directory');
+      throw new TestPathOutsideError('Path is outside test directory');
     }
   }
 
