@@ -1,6 +1,5 @@
 import React from 'react';
-import { useAtom } from 'jotai';
-import { executionOptionsAtom } from '../../stores/optionsAtom';
+import type { ExecutionOptions as ExecutionOptionsValue } from '../../../interfaces/NospaceTypes';
 import { CollapsibleSection } from '../common/CollapsibleSection';
 import { Select } from '../common/Select';
 import { TextInput } from '../common/TextInput';
@@ -21,6 +20,10 @@ export interface ExecutionOptionsVisibility {
 
 /** ExecutionOptions の Props */
 export interface ExecutionOptionsProps {
+  /** 現在の設定値 */
+  options: ExecutionOptionsValue;
+  /** 設定値の変更を通知する */
+  onChange: (next: ExecutionOptionsValue) => void;
   /** 表示する項目。backend の対応機能と、呼び出し元のタブで効果があるかから、コンテナが決める */
   visibility: ExecutionOptionsVisibility;
 }
@@ -30,10 +33,10 @@ export interface ExecutionOptionsProps {
  * visibility で指定された項目と、両 flavor 共通の項目を表示する。
  */
 export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
+  options,
+  onChange: setOptions,
   visibility,
 }) => {
-  const [options, setOptions] = useAtom(executionOptionsAtom);
-
   return (
     <CollapsibleSection title="Execution Options" className="execution-options">
       {/* Debug trace — 両 flavor で利用可能 */}

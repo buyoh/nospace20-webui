@@ -738,4 +738,36 @@ describe('useExecutionBackend', () => {
       expect(store.get(backendCompileChoicesAtom)).toBeNull();
     });
   });
+
+  describe('appendOutput（回帰）', () => {
+    // 以前は対話入力のエコーと開始失敗のメッセージが、注入された上限ではなく既定の上限で追加されていた
+    it('注入された出力の上限を適用して追加する', async () => {
+      const { store, wrapper } = createTestWrapper();
+      const { result } = renderHook(
+        () => useExecutionBackend('wasm', backendFactory, { maxChars: 10 }),
+        { wrapper }
+      );
+      await waitFor(() =>
+        expect(result.current.backendRef.current).toBe(fakeBackend)
+      );
+
+      act(() => {
+        for (let i = 0; i < 5; i++) {
+          result.current.appendOutput({
+            type: 'stdin-echo',
+            data: '0123456789',
+            timestamp: i,
+          });
+        }
+      });
+
+      const entries = store.get(outputEntriesAtom);
+      expect(entries[0].data).toContain('omitted');
+      const body = entries
+        .slice(1)
+        .map((e) => e.data)
+        .join('');
+      expect(body.length).toBeLessThanOrEqual(10);
+    });
+  });
 });

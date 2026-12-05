@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
-import { useAtom } from 'jotai';
-import type { CompileOutput } from '../../stores/compileOutputAtom';
-import { whitespaceDisplayModeAtom } from '../../stores/compileOutputAtom';
+import type {
+  CompileOutput,
+  WhitespaceDisplayMode,
+} from '../../stores/compileOutputAtom';
 import {
   formatWhitespaceVisible,
   isWhitespaceTarget,
@@ -11,7 +12,7 @@ import { Button } from '../common/Button';
 import './styles/CompileOutputPanel.scss';
 
 /** コンパイル中間出力パネルの Props */
-interface CompileOutputPanelProps {
+export interface CompileOutputPanelProps {
   /** コンパイル結果 */
   compileOutput: CompileOutput | null;
   /** コンパイル済み Whitespace コードを実行する。未指定時は Run ボタンを非表示 */
@@ -22,6 +23,9 @@ interface CompileOutputPanelProps {
   collapsed: boolean;
   /** パネルの開閉を切り替える */
   onToggleCollapse: () => void;
+  /** Whitespace 出力の表示モード */
+  displayMode: WhitespaceDisplayMode;
+  onDisplayModeChange: (mode: WhitespaceDisplayMode) => void;
 }
 
 /**
@@ -36,6 +40,8 @@ export const CompileOutputPanel: React.FC<CompileOutputPanelProps> = ({
   isRunning,
   collapsed,
   onToggleCollapse,
+  displayMode,
+  onDisplayModeChange,
 }) => {
   const canRun =
     onRunCompiled !== undefined &&
@@ -43,8 +49,6 @@ export const CompileOutputPanel: React.FC<CompileOutputPanelProps> = ({
     compileOutput.target === 'ws';
   const showDisplayToggle =
     compileOutput !== null && isWhitespaceTarget(compileOutput.target);
-
-  const [displayMode, setDisplayMode] = useAtom(whitespaceDisplayModeAtom);
 
   // 表示テキストを生成（可視モード時は SP/TB/LF に変換）
   const displayText = useMemo(() => {
@@ -54,10 +58,6 @@ export const CompileOutputPanel: React.FC<CompileOutputPanelProps> = ({
     }
     return compileOutput.output;
   }, [compileOutput, displayMode, showDisplayToggle]);
-
-  const handleSetDisplayMode = (mode: typeof displayMode) => {
-    setDisplayMode(mode);
-  };
 
   return (
     <CollapsibleSection
@@ -71,14 +71,14 @@ export const CompileOutputPanel: React.FC<CompileOutputPanelProps> = ({
             <div className="display-mode-toggle">
               <button
                 className={`btn-mode${displayMode === 'raw' ? ' active' : ''}`}
-                onClick={() => handleSetDisplayMode('raw')}
+                onClick={() => onDisplayModeChange('raw')}
                 title="通常表示（そのまま）"
               >
                 Raw
               </button>
               <button
                 className={`btn-mode${displayMode === 'visible' ? ' active' : ''}`}
-                onClick={() => handleSetDisplayMode('visible')}
+                onClick={() => onDisplayModeChange('visible')}
                 title="可視文字表示（SP/TB/LF）"
               >
                 SP TB LF

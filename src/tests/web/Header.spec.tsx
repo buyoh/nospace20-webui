@@ -1,30 +1,23 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { Provider, createStore } from 'jotai';
 import { Header } from '../../web/components/layout/Header';
-import { flavorAtom } from '../../web/stores/flavorAtom';
-import { setApplicationFlavor } from '../../web/libs/env';
+import type { Flavor } from '../../web/stores/flavorAtom';
 import '@testing-library/jest-dom';
 
-/**
- * Jotai Store を作成し、Provider でラップしてレンダリングするヘルパー。
- * flavor='websocket' の場合、availableFlavors に 'websocket' が含まれる。
- */
-function renderHeader(options?: { flavor?: 'wasm' | 'websocket' }) {
-  if (options?.flavor) {
-    setApplicationFlavor(options.flavor);
-  }
-  const store = createStore();
+/** Header を描画し、onFlavorChange に渡された値を記録する */
+function renderHeader(options?: {
+  flavor?: Flavor;
+  availableFlavors?: readonly Flavor[];
+}) {
+  const changes: Flavor[] = [];
   const result = render(
-    <Provider store={store}>
-      <Header />
-    </Provider>
+    <Header
+      flavor={options?.flavor ?? 'wasm'}
+      availableFlavors={options?.availableFlavors ?? ['wasm']}
+      onFlavorChange={(flavor) => changes.push(flavor)}
+    />
   );
-  // テスト後にリセット
-  if (options?.flavor) {
-    setApplicationFlavor('wasm');
-  }
-  return { ...result, store };
+  return { ...result, changes };
 }
 
 describe('Header', () => {
@@ -52,17 +45,20 @@ describe('Header', () => {
   });
 
   it('server有効時、セレクタが表示される', () => {
-    renderHeader({ flavor: 'websocket' });
+    renderHeader({ availableFlavors: ['wasm', 'websocket'] });
     const select = screen.getByLabelText('Execution flavor');
     expect(select).toBeInTheDocument();
   });
 
-  it('server有効時、フレーバーを切り替えられる', () => {
-    const { store } = renderHeader({ flavor: 'websocket' });
+  it('server有効時、フレーバーを切り替えると onFlavorChange に通知される', () => {
+    const { changes } = renderHeader({
+      flavor: 'wasm',
+      availableFlavors: ['wasm', 'websocket'],
+    });
     const select = screen.getByLabelText(
       'Execution flavor'
     ) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'websocket' } });
-    expect(store.get(flavorAtom)).toBe('websocket');
+    expect(changes).toEqual(['websocket']);
   });
 });

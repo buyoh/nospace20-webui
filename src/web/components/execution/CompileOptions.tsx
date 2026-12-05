@@ -1,7 +1,6 @@
 import React from 'react';
-import { useAtom } from 'jotai';
-import { compileOptionsAtom } from '../../stores/optionsAtom';
 import type {
+  CompileOptions as CompileOptionsValue,
   LanguageSubset,
   CompileTarget,
 } from '../../../interfaces/NospaceTypes';
@@ -14,6 +13,10 @@ import './styles/CompileOptions.scss';
 
 /** CompileOptions の Props */
 export interface CompileOptionsProps {
+  /** 現在の設定値（atom の値。選択肢にない値を含みうる） */
+  options: CompileOptionsValue;
+  /** 設定値の変更を通知する */
+  onChange: (next: CompileOptionsValue) => void;
   /** 表示する選択肢（現在の backend が受け付ける値） */
   choices: CompileOptionChoices;
 }
@@ -46,11 +49,14 @@ const OPT_PASS_LABELS: Record<string, string> = {
 /**
  * コンパイルオプション設定コンポーネント（両 flavor で使用）。
  * 選択肢は backend から得たものを props で受け取る。選択中の値が選択肢にない場合は、
- * resolveCompileOptions の実効値を表示する（atom は利用者が操作したときだけ更新する）。
+ * resolveCompileOptions の実効値を表示する（onChange は利用者が操作したときだけ呼ぶ）。
  */
-export const CompileOptions: React.FC<CompileOptionsProps> = ({ choices }) => {
-  const [options, setOptions] = useAtom(compileOptionsAtom);
-  // 表示には実効値を使う。onChange では常に生の options（atom の値）を基に組み立てる。
+export const CompileOptions: React.FC<CompileOptionsProps> = ({
+  options,
+  onChange: setOptions,
+  choices,
+}) => {
+  // 表示には実効値を使う。onChange には常に生の options（atom の値）を基に組み立てた値を渡す。
   // 実効値を基にすると、操作のたびに選択肢にない値（websocket での optPasses など）が保存時に消える
   const resolved = resolveCompileOptions(options, choices);
 

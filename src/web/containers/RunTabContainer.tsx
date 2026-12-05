@@ -1,6 +1,7 @@
 import React from 'react';
-import { useAtom } from 'jotai';
-import { batchInputAtom } from '../stores/executionAtom';
+import { useAtom, useAtomValue } from 'jotai';
+import { batchInputAtom, outputEntriesAtom } from '../stores/executionAtom';
+import { executionOptionsAtom } from '../stores/optionsAtom';
 import {
   ExecutionOptions,
   type ExecutionOptionsProps,
@@ -49,6 +50,8 @@ export const RunTabContainer: React.FC<RunTabContainerProps> = ({
     InputPanel: InputPanelImpl = InputPanel,
   } = components ?? {};
   const [batchInput, setBatchInput] = useAtom(batchInputAtom);
+  const [executionOptions, setExecutionOptions] = useAtom(executionOptionsAtom);
+  const outputEntries = useAtomValue(outputEntriesAtom);
   const { compileOutput, handleRunCompileOutput } = execution;
 
   // コンパイル済みコードは batch で実行するため、入力モードは効果がなく表示しない
@@ -68,7 +71,11 @@ export const RunTabContainer: React.FC<RunTabContainerProps> = ({
 
   return (
     <>
-      <ExecutionOptionsImpl visibility={visibility} />
+      <ExecutionOptionsImpl
+        options={executionOptions}
+        onChange={setExecutionOptions}
+        visibility={visibility}
+      />
       {statusBar}
       <ExecutionControls
         isRunning={execution.isRunning}
@@ -78,13 +85,17 @@ export const RunTabContainer: React.FC<RunTabContainerProps> = ({
         runDisabled={!canRunCompiled}
         onKill={execution.handleKill}
       />
-      <OutputPanelImpl onClear={execution.handleClearOutput} />
+      <OutputPanelImpl
+        entries={outputEntries}
+        onClear={execution.handleClearOutput}
+      />
+      {/* コンパイル済みコードの実行は batch 固定（useNospaceExecution.handleRunCompileOutput） */}
       <InputPanelImpl
+        inputMode="batch"
         isRunning={execution.isRunning}
         onSendStdin={execution.handleSendStdin}
         batchInput={batchInput}
         onBatchInputChange={setBatchInput}
-        forceBatchMode={true}
       />
     </>
   );

@@ -1,6 +1,5 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { Provider } from 'jotai';
 import { CompileOutputPanel } from '../../web/components/execution/CompileOutputPanel';
 import '@testing-library/jest-dom';
 
@@ -11,6 +10,8 @@ describe('CompileOutputPanel', () => {
     isRunning: false,
     collapsed: false,
     onToggleCollapse: jest.fn(),
+    displayMode: 'visible' as const,
+    onDisplayModeChange: jest.fn(),
   };
 
   it('ヘッダーに "Compiled Output" が表示される', () => {
@@ -150,12 +151,10 @@ describe('CompileOutputPanel', () => {
   describe('表示モード切り替え', () => {
     it('ws ターゲットの場合、表示モードトグルが表示される', () => {
       render(
-        <Provider>
-          <CompileOutputPanel
-            {...defaultProps}
-            compileOutput={{ output: ' \t\n', target: 'ws' }}
-          />
-        </Provider>
+        <CompileOutputPanel
+          {...defaultProps}
+          compileOutput={{ output: ' \t\n', target: 'ws' }}
+        />
       );
       expect(screen.getByText('Raw')).toBeInTheDocument();
       expect(screen.getByText('SP TB LF')).toBeInTheDocument();
@@ -163,12 +162,10 @@ describe('CompileOutputPanel', () => {
 
     it('ex-ws ターゲットの場合、表示モードトグルが表示される', () => {
       render(
-        <Provider>
-          <CompileOutputPanel
-            {...defaultProps}
-            compileOutput={{ output: ' \t\n', target: 'ex-ws' }}
-          />
-        </Provider>
+        <CompileOutputPanel
+          {...defaultProps}
+          compileOutput={{ output: ' \t\n', target: 'ex-ws' }}
+        />
       );
       expect(screen.getByText('Raw')).toBeInTheDocument();
       expect(screen.getByText('SP TB LF')).toBeInTheDocument();
@@ -176,25 +173,22 @@ describe('CompileOutputPanel', () => {
 
     it('mnemonic ターゲットの場合、表示モードトグルが表示されない', () => {
       render(
-        <Provider>
-          <CompileOutputPanel
-            {...defaultProps}
-            compileOutput={{ output: 'push 1', target: 'mnemonic' }}
-          />
-        </Provider>
+        <CompileOutputPanel
+          {...defaultProps}
+          compileOutput={{ output: 'push 1', target: 'mnemonic' }}
+        />
       );
       expect(screen.queryByText('Raw')).not.toBeInTheDocument();
       expect(screen.queryByText('SP TB LF')).not.toBeInTheDocument();
     });
 
-    it('ws ターゲットのデフォルトは visible モード（SP/TB/LF 表示）', () => {
+    it('visible モードでは SP/TB/LF で表示される', () => {
       render(
-        <Provider>
-          <CompileOutputPanel
-            {...defaultProps}
-            compileOutput={{ output: ' \t\n', target: 'ws' }}
-          />
-        </Provider>
+        <CompileOutputPanel
+          {...defaultProps}
+          displayMode="visible"
+          compileOutput={{ output: ' \t\n', target: 'ws' }}
+        />
       );
       const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
       expect(textarea.value).toContain('SP');
@@ -202,18 +196,29 @@ describe('CompileOutputPanel', () => {
       expect(textarea.value).toContain('LF');
     });
 
-    it('Raw ボタンをクリックすると生テキストが表示される', () => {
+    it('raw モードでは生テキストが表示される', () => {
       render(
-        <Provider>
-          <CompileOutputPanel
-            {...defaultProps}
-            compileOutput={{ output: ' \t\n', target: 'ws' }}
-          />
-        </Provider>
+        <CompileOutputPanel
+          {...defaultProps}
+          displayMode="raw"
+          compileOutput={{ output: ' \t\n', target: 'ws' }}
+        />
       );
-      fireEvent.click(screen.getByText('Raw'));
       const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
       expect(textarea.value).toBe(' \t\n');
+    });
+
+    it('Raw ボタンをクリックすると onDisplayModeChange に raw が渡される', () => {
+      const modes: string[] = [];
+      render(
+        <CompileOutputPanel
+          {...defaultProps}
+          onDisplayModeChange={(mode) => modes.push(mode)}
+          compileOutput={{ output: ' \t\n', target: 'ws' }}
+        />
+      );
+      fireEvent.click(screen.getByText('Raw'));
+      expect(modes).toEqual(['raw']);
     });
   });
 });

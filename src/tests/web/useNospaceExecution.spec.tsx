@@ -276,6 +276,24 @@ describe('useNospaceExecution', () => {
 
       expect(fakeBackend.sendStdinCalls).toEqual(['input line\n']);
     });
+
+    it('送信した入力が stdin-echo として出力に追加される', async () => {
+      const { store, wrapper } = createTestWrapper();
+      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
+        wrapper,
+      });
+      await waitFor(() => {
+        expect(fakeBackend.initCalled).toBe(true);
+      });
+
+      act(() => {
+        result.current.handleSendStdin('abc');
+      });
+
+      expect(
+        store.get(outputEntriesAtom).map(({ type, data }) => ({ type, data }))
+      ).toEqual([{ type: 'stdin-echo', data: '> abc\n' }]);
+    });
   });
 
   describe('handleClearOutput', () => {

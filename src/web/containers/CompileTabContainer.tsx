@@ -1,4 +1,7 @@
 import React from 'react';
+import { useAtom } from 'jotai';
+import { compileOptionsAtom } from '../stores/optionsAtom';
+import { whitespaceDisplayModeAtom } from '../stores/compileOutputAtom';
 import {
   CompileOptions,
   type CompileOptionsProps,
@@ -32,10 +35,16 @@ export const CompileTabContainer: React.FC<CompileTabContainerProps> = ({
 }) => {
   const { CompileOptions: CompileOptionsImpl = CompileOptions } =
     components ?? {};
+  const [compileOptions, setCompileOptions] = useAtom(compileOptionsAtom);
+  const [displayMode, setDisplayMode] = useAtom(whitespaceDisplayModeAtom);
 
   return (
     <>
-      <CompileOptionsImpl choices={execution.compileOptionChoices} />
+      <CompileOptionsImpl
+        options={compileOptions}
+        onChange={setCompileOptions}
+        choices={execution.compileOptionChoices}
+      />
       {statusBar}
       <ExecutionControls
         isRunning={execution.isRunning}
@@ -49,6 +58,8 @@ export const CompileTabContainer: React.FC<CompileTabContainerProps> = ({
         isRunning={execution.isRunning}
         collapsed={compileOutputCollapsed}
         onToggleCollapse={onToggleCompileOutput}
+        displayMode={displayMode}
+        onDisplayModeChange={setDisplayMode}
       />
     </>
   );

@@ -1,16 +1,20 @@
 import React, { useRef, useEffect } from 'react';
-import { useAtomValue } from 'jotai';
-import { outputEntriesAtom } from '../../stores/executionAtom';
+import type { OutputEntry } from '../../../interfaces/NospaceTypes';
 import { Button } from '../common/Button';
 import './styles/OutputPanel.scss';
 
 /** 出力パネル（stdout/stderr 表示）の Props */
 export interface OutputPanelProps {
+  /** 表示する出力 */
+  entries: OutputEntry[];
   onClear: () => void;
 }
 
-export const OutputPanel: React.FC<OutputPanelProps> = ({ onClear }) => {
-  const outputEntries = useAtomValue(outputEntriesAtom);
+/** 実行の出力（stdout / stderr / 入力のエコー / システムメッセージ）を表示するパネル */
+export const OutputPanel: React.FC<OutputPanelProps> = ({
+  entries,
+  onClear,
+}) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to bottom when new output arrives
@@ -18,7 +22,7 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({ onClear }) => {
     if (containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [outputEntries]);
+  }, [entries]);
 
   return (
     <div className="output-panel">
@@ -34,10 +38,10 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({ onClear }) => {
         </Button>
       </div>
       <div ref={containerRef} className="output-panel-content">
-        {outputEntries.length === 0 ? (
+        {entries.length === 0 ? (
           <div className="output-empty">No output yet</div>
         ) : (
-          outputEntries.map((entry, index) => (
+          entries.map((entry, index) => (
             <div key={index} className={`output-entry output-${entry.type}`}>
               {entry.data}
             </div>

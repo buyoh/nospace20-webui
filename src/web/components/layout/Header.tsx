@@ -1,14 +1,26 @@
 import React from 'react';
-import { useAtom, useAtomValue } from 'jotai';
-import { flavorAtom, availableFlavorsAtom } from '../../stores/flavorAtom';
 import type { Flavor } from '../../stores/flavorAtom';
 import { getNospaceVersion, getWebuiVersion } from '../../libs/env';
 import './styles/Header.scss';
 
-/** アプリケーションヘッダー。タイトル、バージョン情報、実行フレーバーの表示・切替を提供する。 */
-export const Header: React.FC = () => {
-  const [flavor, setFlavor] = useAtom(flavorAtom);
-  const availableFlavors = useAtomValue(availableFlavorsAtom);
+/** Header の Props */
+export interface HeaderProps {
+  /** 選択中の実行フレーバー */
+  flavor: Flavor;
+  /** 選択できる実行フレーバー（1 つだけなら切替を表示しない） */
+  availableFlavors: readonly Flavor[];
+  onFlavorChange: (flavor: Flavor) => void;
+}
+
+/**
+ * アプリケーションヘッダー。タイトル、バージョン情報、実行フレーバーの表示・切替を提供する。
+ * バージョンはビルド時に決まる値のため、コンポーネント内で読み取る。
+ */
+export const Header: React.FC<HeaderProps> = ({
+  flavor,
+  availableFlavors,
+  onFlavorChange,
+}) => {
   const canSwitch = availableFlavors.length > 1;
 
   const nospaceVersion = getNospaceVersion();
@@ -38,7 +50,7 @@ export const Header: React.FC = () => {
           <select
             className="header-flavor-select"
             value={flavor}
-            onChange={(e) => setFlavor(e.target.value as Flavor)}
+            onChange={(e) => onFlavorChange(e.target.value as Flavor)}
             aria-label="Execution flavor"
           >
             {availableFlavors.map((f) => (

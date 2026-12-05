@@ -18,6 +18,7 @@ import { compileErrorsAtom } from '../stores/compileErrorsAtom';
 import type { ExecutionBackend } from '../services/ExecutionBackend';
 import type { Flavor } from '../stores/flavorAtom';
 import { CompileSessionTracker } from '../libs/compileSession';
+import type { OutputEntry } from '../../interfaces/NospaceTypes';
 import {
   appendOutputEntry,
   DEFAULT_OUTPUT_LIMITS,
@@ -38,6 +39,11 @@ export interface UseExecutionBackendResult {
   compileSession: CompileSessionTracker;
   /** バックエンドを破棄して再生成・再初期化する（初期化失敗時の再試行用） */
   retry: () => void;
+  /**
+   * 出力パネルにエントリを追加する（保持量の上限を適用する）。
+   * backend の出力・対話入力のエコー・開始失敗のメッセージは、すべてこの関数を通す
+   */
+  appendOutput: (entry: OutputEntry) => void;
 }
 
 /** unknown なエラーを表示用メッセージにする */
@@ -88,6 +94,18 @@ export function useExecutionBackend(
   const [retryToken, setRetryToken] = useState(0);
   const retry = useCallback(() => setRetryToken((n) => n + 1), []);
 
+  // BUG FIX: 以前は InputPanel（対話入力のエコー）と useNospaceExecution（開始失敗のメッセージ）が
+  // 出力の atom に直接書き込み、注入された outputLimits ではなく既定の上限を使っていた。
+  // 解決策として、出力への追加をこの関数に集約し、同じ上限を適用する。
+  const appendOutput = useCallback(
+    (entry: OutputEntry) => {
+      setOutputEntries((prev) =>
+        appendOutputEntry(prev, entry, outputLimitsRef.current)
+      );
+    },
+    [setOutputEntries]
+  );
+
   // Flavor 変更時にバックエンドを再生成し、イベント配線を設定する
   useEffect(() => {
     // BUG FIX: 以前は `await backend.init()` の後に cancelled を確認せず、
@@ -134,9 +152,7 @@ export function useExecutionBackend(
               target: compileTarget,
             }));
           } else {
-            setOutputEntries((prev) =>
-              appendOutputEntry(prev, entry, outputLimitsRef.current)
-            );
+            appendOutput(entry);
           }
         });
 
@@ -221,11 +237,13 @@ export function useExecutionBackend(
     setBackendState,
     setBackendCompileChoices,
     compileSession,
+    appendOutput,
   ]);
 
   return {
     backendRef,
     compileSession,
     retry,
+    appendOutput,
   };
 }

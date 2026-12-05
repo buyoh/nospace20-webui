@@ -1,9 +1,5 @@
 import React, { useState } from 'react';
-import { useAtomValue, useSetAtom } from 'jotai';
-import { executionOptionsAtom } from '../../stores/optionsAtom';
-import { outputEntriesAtom } from '../../stores/executionAtom';
-import type { OutputEntry } from '../../../interfaces/NospaceTypes';
-import { appendOutputEntry } from '../../libs/outputBuffer';
+import type { InputMode } from '../../../interfaces/NospaceTypes';
 import { Button } from '../common/Button';
 import { TextInput } from '../common/TextInput';
 import { Textarea } from '../common/Textarea';
@@ -11,40 +7,29 @@ import './styles/InputPanel.scss';
 
 /** 入力パネル（バッチ/インタラクティブ入力）の Props */
 export interface InputPanelProps {
+  /** 表示する入力モード（backend の対応と実行の種類から、コンテナが決めた実効値） */
+  inputMode: InputMode;
   isRunning: boolean;
+  /** 対話入力を送信する（出力へのエコーは送信側が行う） */
   onSendStdin: (data: string) => void;
   batchInput?: string;
   onBatchInputChange?: (value: string) => void;
-  /** true の場合、inputMode に関わらず batch UI のみ表示 */
-  forceBatchMode?: boolean;
 }
 
+/** 実行への入力パネル。batch では実行前に渡す入力、interactive では実行中に 1 行ずつ送る入力を扱う */
 export const InputPanel: React.FC<InputPanelProps> = ({
+  inputMode,
   isRunning,
   onSendStdin,
   batchInput = '',
   onBatchInputChange,
-  forceBatchMode = false,
 }) => {
-  const executionOptions = useAtomValue(executionOptionsAtom);
   const [interactiveInput, setInteractiveInput] = useState('');
-  const setOutputEntries = useSetAtom(outputEntriesAtom);
 
   const handleInteractiveSend = () => {
+    // ボタンの有効条件と一致させる
     if (!interactiveInput.trim() || !isRunning) return;
-
-    // Send to server
     onSendStdin(interactiveInput);
-
-    // Add echo to output
-    const entry: OutputEntry = {
-      type: 'stdin-echo',
-      data: `> ${interactiveInput}\n`,
-      timestamp: Date.now(),
-    };
-    setOutputEntries((prev) => appendOutputEntry(prev, entry));
-
-    // Clear input
     setInteractiveInput('');
   };
 
@@ -54,12 +39,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
     }
   };
 
-  // WASM flavor（forceBatchMode=true）の場合は常に batch UI
-  const effectiveInputMode = forceBatchMode
-    ? 'batch'
-    : executionOptions.inputMode;
-
-  if (effectiveInputMode === 'interactive') {
+  if (inputMode === 'interactive') {
     return (
       <div className="input-panel">
         <h3>Interactive Input</h3>

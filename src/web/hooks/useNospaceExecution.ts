@@ -18,7 +18,6 @@ import type {
   ExecutionBackendCapabilities,
 } from '../services/backendCapabilities';
 import { resolveCompileOptions } from '../libs/compileOptionResolver';
-import { appendOutputEntry } from '../libs/outputBuffer';
 import {
   compileOutputAtom,
   compileStatusAtom,
@@ -48,7 +47,7 @@ export interface UseNospaceExecutionResult {
   handleRunCompileOutput: (compiledCode: string, stdinData?: string) => void;
   /** 実行中のプロセスを停止する */
   handleKill: () => void;
-  /** 標準入力にデータを送信する */
+  /** 標準入力にデータを送信し、出力にエコーする */
   handleSendStdin: (data: string) => void;
   /** 出力をクリアする */
   handleClearOutput: () => void;
@@ -80,6 +79,12 @@ const defaultBackendFactory: BackendFactory = async (flavor: Flavor) => {
   }
 };
 
+/**
+ * nospace の実行・コンパイルを操作するアプリケーション hook。
+ * backend のライフサイクル（useExecutionBackend）の上に、コンパイル・コンパイル済みコードの実行・
+ * 停止・対話入力の操作と、送信するオプションの決定（capabilities と選択肢による実効値）を提供する。
+ * backend を 1 つだけ持つよう、ExecutionContainer（シェル）だけが呼ぶ。
+ */
 export function useNospaceExecution(
   backendFactory: BackendFactory = defaultBackendFactory
 ): UseNospaceExecutionResult {
@@ -104,6 +109,7 @@ export function useNospaceExecution(
     backendRef,
     compileSession,
     retry: retryBackend,
+    appendOutput,
   } = useExecutionBackend(flavor, backendFactory);
 
   const isRunning =
@@ -119,15 +125,13 @@ export function useNospaceExecution(
       const message = err instanceof Error ? err.message : String(err);
       compileSession.abort();
       setExecutionStatus('error');
-      setOutputEntries((prev) =>
-        appendOutputEntry(prev, {
-          type: 'system',
-          data: `\n[Failed to start: ${message}]\n`,
-          timestamp: Date.now(),
-        })
-      );
+      appendOutput({
+        type: 'system',
+        data: `\n[Failed to start: ${message}]\n`,
+        timestamp: Date.now(),
+      });
     },
-    [compileSession, setExecutionStatus, setOutputEntries]
+    [compileSession, setExecutionStatus, appendOutput]
   );
 
   // BUG FIX: 以前は flavor が wasm になると executionOptions.inputMode を 'batch' に書き換える effect があり、
@@ -228,9 +232,18 @@ export function useNospaceExecution(
     backendRef.current?.kill();
   }, []);
 
-  const handleSendStdin = useCallback((data: string) => {
-    backendRef.current?.sendStdin(data);
-  }, []);
+  /** 対話入力を送信し、出力にエコーする（送信 → エコーの順） */
+  const handleSendStdin = useCallback(
+    (data: string) => {
+      backendRef.current?.sendStdin(data);
+      appendOutput({
+        type: 'stdin-echo',
+        data: `> ${data}\n`,
+        timestamp: Date.now(),
+      });
+    },
+    [appendOutput]
+  );
 
   const handleClearOutput = useCallback(() => {
     setOutputEntries([]);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Header } from '../components/layout/Header';
+import { HeaderContainer } from '../containers/HeaderContainer';
 import { SplitPane } from '../components/layout/SplitPane';
 import { EditorContainer } from '../containers/EditorContainer';
 import { ExecutionContainer } from '../containers/ExecutionContainer';
@@ -8,7 +8,7 @@ import './styles/index.scss';
 export default function IndexPage(): React.ReactNode {
   return (
     <div className="app">
-      <Header />
+      <HeaderContainer />
       <main className="app-main">
         <SplitPane
           left={<EditorContainer />}

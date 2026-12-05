@@ -1,27 +1,30 @@
-import React, { useEffect } from 'react';
-import { useTestTree } from '../../hooks/useTestTree';
+import React from 'react';
+import type { TestTreeNode as TestTreeNodeData } from '../../../interfaces/TestTypes';
 import { TestTreeNode } from './TestTreeNode';
 import { Button } from '../common/Button';
 import './styles/TestListPanel.scss';
 
 /** TestListPanel のプロパティ */
-interface TestListPanelProps {
+export interface TestListPanelProps {
+  tree: TestTreeNodeData[];
+  selectedPath: string | null;
+  isLoading: boolean;
+  error: string | null;
+  onSelect: (path: string) => void;
   onCreateNew: () => void;
 }
 
 /**
- * テスト一覧パネル
+ * テスト一覧パネル（テストツリーの表示と選択・新規作成の操作）
  */
 export const TestListPanel: React.FC<TestListPanelProps> = ({
+  tree,
+  selectedPath,
+  isLoading,
+  error,
+  onSelect,
   onCreateNew,
 }) => {
-  const { tree, selectedPath, isLoading, error, loadTree, selectTest } =
-    useTestTree();
-
-  useEffect(() => {
-    loadTree();
-  }, []);
-
   if (isLoading) {
     return (
       <div className="test-list-panel">
@@ -54,7 +57,7 @@ export const TestListPanel: React.FC<TestListPanelProps> = ({
               key={node.path}
               node={node}
               selectedPath={selectedPath}
-              onSelect={selectTest}
+              onSelect={onSelect}
               depth={0}
             />
           ))
