@@ -31,6 +31,8 @@ const LANGUAGE_LABELS: Record<string, string> = {
 const TARGET_LABELS: Record<string, string> = {
   ws: 'Whitespace',
   mnemonic: 'Mnemonic',
+  'ex-ws': 'Extended Whitespace',
+  json: 'JSON',
 };
 
 const STD_EXTENSION_LABELS: Record<string, string> = {

@@ -7,6 +7,8 @@ export interface UseCompileAndRunParams {
   flavor: Flavor;
   compileStatus: CompileStatus;
   compileOutput: CompileOutput | null;
+  /** 終了したコンパイルの回数。値が変わったら、待機しているコンパイルが終わったとみなす */
+  compileCompletionCount: number;
   /** コンパイルを開始する。開始したら true */
   handleCompile: () => boolean;
   handleRunCompileOutput: (code: string, stdinData?: string) => void;
@@ -15,35 +17,49 @@ export interface UseCompileAndRunParams {
 /**
  * Compile/Run: コンパイルが ws ターゲットで成功したら、続けてコンパイル結果を実行するフック。
  *
- * 前提:
- * - WASM の compile() は完了通知まで同期的に行うため、handleCompile() の中で compileStatus が
- *   null → success と変わり、待機の設定はその後になる。React 18 はイベントハンドラ内の更新を
- *   まとめて描画するため、effect が動く時点では待機は設定済みである
- * - 前回も成功していた場合、compileStatus は描画上 success → success で変化しない。
- *   この場合 effect は compileOutput（毎回新しいオブジェクト）の変化で再実行される
+ * コンパイルの終了は compileCompletionCount の変化で検出する。待機の設定時に描画時点の回数を記録し、
+ * それと異なる回数で描画されたら終了とみなす。WASM の compile() は完了通知まで同期的に行うため、
+ * handleCompile() の中で回数が増えるが、記録するのは描画時点（増える前）の値なので検出できる。
  */
 export function useCompileAndRun({
   flavor,
   compileStatus,
   compileOutput,
+  compileCompletionCount,
   handleCompile,
   handleRunCompileOutput,
 }: UseCompileAndRunParams): { compileAndRun: (batchInput: string) => void } {
-  /** コンパイル完了後に自動実行するための入力。null は待機中でないことを示す */
-  const pendingRef = useRef<{ batchInput: string } | null>(null);
+  /**
+   * コンパイル完了後に自動実行するための入力と、待機を始めた描画時点のコンパイル終了回数。
+   * null は待機中でないことを示す
+   */
+  const pendingRef = useRef<{
+    batchInput: string;
+    completionCount: number;
+  } | null>(null);
 
   const compileAndRun = useCallback(
     (batchInput: string) => {
       // BUG FIX: 以前は handleCompile() の前に待機を設定しており、コンパイルが開始されなかった
       // （backend 未準備・実行中）場合に待機が残っていた。解決策として、開始された場合のみ待機する。
-      if (handleCompile()) pendingRef.current = { batchInput };
+      if (handleCompile()) {
+        pendingRef.current = {
+          batchInput,
+          completionCount: compileCompletionCount,
+        };
+      }
     },
-    [handleCompile]
+    [handleCompile, compileCompletionCount]
   );
 
   useEffect(() => {
     const pending = pendingRef.current;
-    if (pending === null || compileStatus === null) return;
+    // BUG FIX: 以前はコンパイルの終了を compileStatus / compileOutput の変化で検出していた。
+    // 同期的に完了するコンパイルが続けて失敗すると、描画上は error → error で変化せず effect が動かないため、
+    // 待機が残り、後で Compile だけを押したときに自動実行されていた。
+    // 解決策として、終了したコンパイルの回数（出来事）で検出する。
+    if (pending === null || compileCompletionCount === pending.completionCount)
+      return;
     // BUG FIX: 以前は ws ターゲットで成功した場合とエラーの場合だけ待機をクリアしており、
     // ws 以外のターゲットで成功すると待機が残り、後で Compile だけを押したときに自動実行されていた。
     // 解決策として、コンパイルが終わったら結果を問わず待機を破棄する。
@@ -51,7 +67,12 @@ export function useCompileAndRun({
     if (compileStatus === 'success' && compileOutput?.target === 'ws') {
       handleRunCompileOutput(compileOutput.output, pending.batchInput);
     }
-  }, [compileStatus, compileOutput, handleRunCompileOutput]);
+  }, [
+    compileCompletionCount,
+    compileStatus,
+    compileOutput,
+    handleRunCompileOutput,
+  ]);
 
   // flavor が変わると backend が作り直されるため、旧 backend のコンパイルを待っていた自動実行を破棄する
   // （残ると、次の ws コンパイル成功時に意図しない自動実行が起きる）

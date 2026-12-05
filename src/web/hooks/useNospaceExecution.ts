@@ -21,6 +21,7 @@ import { resolveCompileOptions } from '../libs/compileOptionResolver';
 import {
   compileOutputAtom,
   compileStatusAtom,
+  compileCompletionCountAtom,
   type CompileStatus,
 } from '../stores/compileOutputAtom';
 import { compileErrorsAtom } from '../stores/compileErrorsAtom';
@@ -55,6 +56,8 @@ export interface UseNospaceExecutionResult {
   compileOutput: CompileOutput | null;
   /** 直前のコンパイル結果ステータス */
   compileStatus: CompileStatus;
+  /** 終了したコンパイルの回数（コンパイルの終了の検出に使う） */
+  compileCompletionCount: number;
   /** 実行バックエンドの状態（初期化中・準備完了・切断・失敗） */
   backendState: BackendState;
   /** バックエンドの再生成・再初期化を行う（初期化失敗時の再試行用） */
@@ -102,6 +105,7 @@ export function useNospaceExecution(
   const setCompileOutput = useSetAtom(compileOutputAtom);
   const setCompileErrors = useSetAtom(compileErrorsAtom);
   const compileStatus = useAtomValue(compileStatusAtom);
+  const compileCompletionCount = useAtomValue(compileCompletionCountAtom);
   const setCompileStatus = useSetAtom(compileStatusAtom);
 
   // バックエンドのライフサイクル管理とイベント配線は useExecutionBackend に委譲
@@ -258,6 +262,7 @@ export function useNospaceExecution(
     handleClearOutput,
     compileOutput,
     compileStatus,
+    compileCompletionCount,
     backendState,
     retryBackend,
     capabilities,

@@ -13,6 +13,7 @@ import {
 import {
   compileOutputAtom,
   compileStatusAtom,
+  compileCompletionCountAtom,
 } from '../stores/compileOutputAtom';
 import { compileErrorsAtom } from '../stores/compileErrorsAtom';
 import type { ExecutionBackend } from '../services/ExecutionBackend';
@@ -70,6 +71,7 @@ export function useExecutionBackend(
   const setCompileOutput = useSetAtom(compileOutputAtom);
   const setCompileErrors = useSetAtom(compileErrorsAtom);
   const setCompileStatus = useSetAtom(compileStatusAtom);
+  const setCompileCompletionCount = useSetAtom(compileCompletionCountAtom);
   const setExecutionStatus = useSetAtom(executionStatusAtom);
   const setCurrentSessionId = useSetAtom(currentSessionIdAtom);
   const setExitCode = useSetAtom(exitCodeAtom);
@@ -160,7 +162,10 @@ export function useExecutionBackend(
           if (isStale()) return;
           // コンパイル中に非 compiling の status を受け取ったら、コンパイルの成否を確定する
           const result = compileSession.handleStatus(status);
-          if (result) setCompileStatus(result);
+          if (result) {
+            setCompileStatus(result);
+            setCompileCompletionCount((n) => n + 1);
+          }
           setExecutionStatus(status);
           setCurrentSessionId(sessionId);
           if (exitCode !== undefined) {
@@ -231,6 +236,7 @@ export function useExecutionBackend(
     setCompileOutput,
     setCompileErrors,
     setCompileStatus,
+    setCompileCompletionCount,
     setExecutionStatus,
     setCurrentSessionId,
     setExitCode,

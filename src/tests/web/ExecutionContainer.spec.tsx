@@ -101,6 +101,23 @@ class SyncCompilingBackend extends FakeExecutionBackend {
   }
 }
 
+/** 設定した回数だけ、出力なしの error でコンパイルを同期的に終える Fake backend */
+class FailingThenSyncCompilingBackend extends SyncCompilingBackend {
+  constructor(private failuresLeft: number) {
+    super();
+  }
+  compile(code: string, options: any): void {
+    if (this.failuresLeft > 0) {
+      this.failuresLeft--;
+      this.compileCount++;
+      this.emitStatus('compiling', 'f');
+      this.emitStatus('error', 'f');
+      return;
+    }
+    super.compile(code, options);
+  }
+}
+
 /** compile() で compiling だけを通知し、完了はテストから finishCompile() で行う Fake backend */
 class DeferredCompilingBackend extends SyncCompilingBackend {
   compile(_code: string, _options: any): void {
@@ -353,6 +370,37 @@ describe('ExecutionContainer', () => {
       });
 
       expect(backend.runCalls.map(([code]) => code)).toEqual(['ws-code']);
+    });
+
+    it('BUG: 同期的に完了するコンパイルが 2 回続けて失敗した後、Compile だけを押しても自動実行されない', async () => {
+      // 以前は完了を compileStatus などの「状態の変化」で検出しており、error → error のように
+      // 描画上変化しないと effect が動かず、待機が残っていた
+      const store = createStore();
+      store.set(flavorAtom, 'wasm');
+      store.set(operationModeAtom, 'run');
+      setTarget(store, 'ws');
+      const backend = new FailingThenSyncCompilingBackend(2);
+      const { container } = await act(async () =>
+        renderWithBackend(store, backend)
+      );
+
+      for (let i = 0; i < 2; i++) {
+        await act(async () => {
+          fireEvent.click(container.querySelector('.btn-compile-and-run')!);
+        });
+      }
+      expect(backend.compileCount).toBe(2);
+
+      await act(async () => {
+        store.set(operationModeAtom, 'compile');
+      });
+      await act(async () => {
+        fireEvent.click(container.querySelector('.btn-compile')!);
+      });
+
+      expect(backend.compileCount).toBe(3);
+      expect(store.get(compileOutputAtom)?.target).toBe('ws');
+      expect(backend.runCalls).toEqual([]);
     });
   });
 });

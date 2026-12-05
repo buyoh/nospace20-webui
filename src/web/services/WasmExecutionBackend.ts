@@ -1,13 +1,14 @@
 // WASM flavor execution backend
 
 import { initNospace20Wasm, getNospace20 } from '../libs/nospace20/loader';
-import type {
-  ExecutionStatus,
-  OutputEntry,
-  CompileOptions,
-  CompileTarget,
-  LanguageSubset,
-  RunOptions,
+import {
+  LANGUAGE_SUBSETS,
+  type ExecutionStatus,
+  type OutputEntry,
+  type CompileOptions,
+  type CompileTarget,
+  type LanguageSubset,
+  type RunOptions,
 } from '../../interfaces/NospaceTypes';
 import type {
   ExecutionBackend,
@@ -51,6 +52,22 @@ function adaptWhitespaceVm(vm: any): VmAdapter {
     totalSteps: () => vm.total_steps(),
     free: () => vm.free(),
   };
+}
+
+/** プロトコル上の全コンパイルターゲット */
+const COMPILE_TARGETS: readonly CompileTarget[] = [
+  'ws',
+  'mnemonic',
+  'ex-ws',
+  'json',
+];
+
+function isLanguageSubset(value: string): value is LanguageSubset {
+  return (LANGUAGE_SUBSETS as readonly string[]).includes(value);
+}
+
+function isCompileTarget(value: string): value is CompileTarget {
+  return (COMPILE_TARGETS as readonly string[]).includes(value);
 }
 
 /**
@@ -129,8 +146,9 @@ export class WasmExecutionBackend implements ExecutionBackend {
     try {
       const opts = this.loader.getNospace20().getOptions();
       return {
-        languages: opts.languageStds.map((v: string) => v as LanguageSubset),
-        targets: opts.compileTargets.map((v: string) => v as CompileTarget),
+        // WASM の版によっては未知の値が返りうるため、UI と送信の型に合う値だけを残す
+        languages: opts.languageStds.filter(isLanguageSubset),
+        targets: opts.compileTargets.filter(isCompileTarget),
         stdExtensions: [...opts.stdExtensions],
         optPasses: [...opts.optPasses],
       };

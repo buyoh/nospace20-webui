@@ -89,10 +89,3 @@ export async function initNospace20Wasm(): Promise<void> {
 export function getNospace20(): Nospace20Module {
   return defaultLoader.get();
 }
-
-/**
- * Check if WASM is initialized.
- */
-export function isNospace20WasmInitialized(): boolean {
-  return defaultLoader.isInitialized();
-}

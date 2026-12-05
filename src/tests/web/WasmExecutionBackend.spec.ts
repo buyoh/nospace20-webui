@@ -717,11 +717,11 @@ describe('WasmExecutionBackend', () => {
       };
     }
 
-    it('注入された loader の getOptions() の値から選択肢を返す', async () => {
+    it('注入された loader の getOptions() の値から選択肢を返す（未知の言語・ターゲットは除く）', async () => {
       const b = new WasmExecutionBackend(
         loaderWithOptions(() => ({
-          languageStds: ['standard', 'min'],
-          compileTargets: ['ws', 'ex-ws'],
+          languageStds: ['standard', 'min', 'unknown-std'],
+          compileTargets: ['ws', 'ex-ws', 'unknown-target'],
           stdExtensions: ['alloc'],
           optPasses: ['all', 'dead-code'],
         }))

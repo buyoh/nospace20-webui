@@ -32,6 +32,7 @@ export function createExecutionStub(
     handleClearOutput: () => calls.push(['handleClearOutput']),
     compileOutput: null,
     compileStatus: null,
+    compileCompletionCount: 0,
     backendState: { kind: 'ready' },
     retryBackend: () => calls.push(['retryBackend']),
     capabilities: BACKEND_CAPABILITIES.wasm,

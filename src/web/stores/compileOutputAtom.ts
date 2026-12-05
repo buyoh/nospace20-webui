@@ -36,3 +36,9 @@ export type CompileStatus = 'success' | 'error' | null;
 
 /** 直前のコンパイル結果ステータスを保持する atom */
 export const compileStatusAtom = atom<CompileStatus>(null);
+
+/**
+ * 終了したコンパイルの回数。コンパイルの終了を「状態の変化」ではなく「出来事」として検出するために使う
+ * （同期的に完了するコンパイルでは、compileStatus が error → error のように描画上変化しないことがある）
+ */
+export const compileCompletionCountAtom = atom(0);

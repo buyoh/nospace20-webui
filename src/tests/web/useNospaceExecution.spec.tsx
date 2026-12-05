@@ -830,7 +830,7 @@ describe('useNospaceExecution', () => {
   });
 
   describe('capabilities と選択肢による送信オプションの決定（回帰）', () => {
-    it('wasm に切り替えても inputMode の設定値を書き換えない', async () => {
+    it('wasm flavor でも inputMode の設定値を書き換えない', async () => {
       // 以前は flavor が wasm になると inputMode を batch に書き換える effect があり、
       // websocket に戻しても利用者の設定（interactive）に戻らなかった
       const { store, wrapper } = createTestWrapper();

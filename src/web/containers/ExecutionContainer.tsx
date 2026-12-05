@@ -76,6 +76,7 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
     flavor,
     compileStatus,
     compileOutput,
+    compileCompletionCount: execution.compileCompletionCount,
     handleCompile,
     handleRunCompileOutput,
   });

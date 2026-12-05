@@ -12,6 +12,7 @@ describe('useCompileAndRun', () => {
       flavor: 'wasm',
       compileStatus: null,
       compileOutput: null,
+      compileCompletionCount: 0,
       handleCompile: () => compileStarts,
       handleRunCompileOutput: (code, stdin) => runCalls.push([code, stdin]),
     };
@@ -31,6 +32,7 @@ describe('useCompileAndRun', () => {
       ...params,
       compileStatus: 'success',
       compileOutput: { output: 'code', target: 'ws' },
+      compileCompletionCount: 1,
     });
 
     expect(runCalls).toEqual([]);
@@ -48,6 +50,7 @@ describe('useCompileAndRun', () => {
       ...params,
       compileStatus: 'success',
       compileOutput: { output: 'code', target: 'ws' },
+      compileCompletionCount: 1,
     });
 
     expect(runCalls).toEqual([['code', 'input']]);
@@ -67,8 +70,59 @@ describe('useCompileAndRun', () => {
       flavor: 'websocket',
       compileStatus: 'success',
       compileOutput: { output: 'code', target: 'ws' },
+      compileCompletionCount: 1,
     });
 
     expect(runCalls).toEqual([]);
+  });
+
+  it('BUG: 結果の状態が変わらなくても、終了回数が変われば待機を破棄する', () => {
+    // 前回と同じ error のまま終わると、以前は終了を検出できず待機が残っていた
+    const { params, runCalls } = createParams(true);
+    const failed: UseCompileAndRunParams = {
+      ...params,
+      compileStatus: 'error',
+      compileCompletionCount: 1,
+    };
+    const { result, rerender } = renderHook(
+      (p: UseCompileAndRunParams) => useCompileAndRun(p),
+      { initialProps: failed }
+    );
+
+    act(() => result.current.compileAndRun('input'));
+    rerender({ ...failed, compileCompletionCount: 2 });
+    rerender({
+      ...failed,
+      compileStatus: 'success',
+      compileOutput: { output: 'code', target: 'ws' },
+      compileCompletionCount: 3,
+    });
+
+    expect(runCalls).toEqual([]);
+  });
+
+  it('終了回数が変わるまでは、状態が success でも実行しない', () => {
+    const { params, runCalls } = createParams(true);
+    const succeeded: UseCompileAndRunParams = {
+      ...params,
+      compileStatus: 'success',
+      compileOutput: { output: 'old', target: 'ws' },
+      compileCompletionCount: 1,
+    };
+    const { result, rerender } = renderHook(
+      (p: UseCompileAndRunParams) => useCompileAndRun(p),
+      { initialProps: succeeded }
+    );
+
+    act(() => result.current.compileAndRun('input'));
+    rerender({ ...succeeded, compileOutput: { output: 'old', target: 'ws' } });
+    expect(runCalls).toEqual([]);
+
+    rerender({
+      ...succeeded,
+      compileOutput: { output: 'new', target: 'ws' },
+      compileCompletionCount: 2,
+    });
+    expect(runCalls).toEqual([['new', 'input']]);
   });
 });
