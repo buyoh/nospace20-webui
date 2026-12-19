@@ -12,10 +12,10 @@ import type { NospaceExecutionService } from '../Services/NospaceExecutionServic
  * @param executionService 実行サービス（設定を持つため、呼び出し側が組み立てて渡す）
  * @returns 生成した Socket.IO サーバ（終了処理で close するため）
  */
-export async function bindSocketIOToExpress(
+export function bindSocketIOToExpress(
   httpServer: Http.Server,
   executionService: NospaceExecutionService
-): Promise<SocketIO.Server> {
+): SocketIO.Server {
   const io = new SocketIO.Server<
     NospaceClientToServerEvents,
     NospaceServerToClientEvents

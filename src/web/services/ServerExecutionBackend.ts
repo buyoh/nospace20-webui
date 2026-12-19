@@ -7,18 +7,13 @@ import type {
   CompileOptions,
   RunOptions,
 } from '../../interfaces/NospaceTypes';
-import type {
-  ConnectionState,
-  ExecutionBackend,
-  ExecutionBackendCapabilities,
-} from './ExecutionBackend';
+import type { ConnectionState, ExecutionBackend } from './ExecutionBackend';
 import { NospaceSocketClient, type SocketFactory } from './NospaceSocketClient';
-import { BACKEND_CAPABILITIES } from './backendCapabilities';
 import {
-  tryFormatNospaceErrorJson,
+  formatErrorEntries,
   tryParseNospaceErrors,
+  type NospaceErrorEntry,
 } from '../libs/formatNospaceErrors';
-import type { NospaceErrorEntry } from '../libs/formatNospaceErrors';
 import {
   createDefaultRequestIdGenerator,
   type RequestIdGenerator,
@@ -64,9 +59,6 @@ export class ServerExecutionBackend implements ExecutionBackend {
     | ((errors: NospaceErrorEntry[]) => void)
     | null = null;
   private connectionCallback: ((state: ConnectionState) => void) | null = null;
-
-  static capabilities: ExecutionBackendCapabilities =
-    BACKEND_CAPABILITIES.websocket;
 
   constructor(
     socketFactory: SocketFactory = defaultSocketFactory,
@@ -140,17 +132,14 @@ export class ServerExecutionBackend implements ExecutionBackend {
         if (!this.accepts(payload)) return;
         // BUG FIX: nospace バイナリがコンパイルエラー時に JSON を stderr に出力するため、
         // JSON をパースして整形されたメッセージに変換する。パースに失敗した場合はそのまま表示。
-        const formatted = tryFormatNospaceErrorJson(payload.data);
+        const errors = tryParseNospaceErrors(payload.data);
         this.outputCallback?.({
           type: 'stderr',
-          data: formatted ?? payload.data,
+          data: errors ? formatErrorEntries(errors) : payload.data,
           timestamp: Date.now(),
         });
-
-        // 構造化エラーをコンパイルエラーコールバックに渡す（WASM flavor と同様の動作）
-        const parsed = tryParseNospaceErrors(payload.data);
-        if (parsed) {
-          this.compileErrorsCallback?.(parsed);
+        if (errors) {
+          this.compileErrorsCallback?.(errors);
         }
       },
       onExecutionStatus: (payload) => {
@@ -272,7 +261,6 @@ export class ServerExecutionBackend implements ExecutionBackend {
   }
 
   /** ステータス変更時にシステムメッセージを出力する */
-
   private emitSystemMessage(
     status: ExecutionStatus,
     exitCode?: number | null

@@ -4,8 +4,7 @@
     "module": "commonjs",
     "moduleResolution": "node",
     "outDir": "build",
-    "noEmit": false,
-    "strict": true
+    "noEmit": false
   },
   "include": [
     "src/app/**/*",

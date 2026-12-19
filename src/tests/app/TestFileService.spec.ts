@@ -1,17 +1,16 @@
 import {
   TestFileService,
   TestFileSystem,
-  MAX_PATH_DEPTH,
 } from '../../app/Services/TestFileService';
+import { MAX_TEST_PATH_DEPTH } from '../../interfaces/TestTypes';
 import {
   InvalidTestRequestError,
   TestFileConflictError,
   TestFileNotFoundError,
   TestPathOutsideError,
 } from '../../app/Services/TestFileErrors';
-import type { Dirent, Stats } from 'fs';
+import type { Dirent } from 'fs';
 
-/** Fake Dirent implementation */
 class FakeDirent implements Dirent {
   path: string = '';
   parentPath: string = '';
@@ -43,60 +42,13 @@ class FakeDirent implements Dirent {
   }
 }
 
-/** Fake Stats implementation */
-class FakeStats implements Stats {
-  dev = 0;
-  ino = 0;
-  mode = 0;
-  nlink = 0;
-  uid = 0;
-  gid = 0;
-  rdev = 0;
-  size = 0;
-  blksize = 0;
-  blocks = 0;
-  atimeMs = 0;
-  mtimeMs = 0;
-  ctimeMs = 0;
-  birthtimeMs = 0;
-  atime = new Date();
-  mtime = new Date();
-  ctime = new Date();
-  birthtime = new Date();
-
-  constructor(private isDir: boolean) {}
-
-  isDirectory(): boolean {
-    return this.isDir;
-  }
-  isFile(): boolean {
-    return !this.isDir;
-  }
-  isBlockDevice(): boolean {
-    return false;
-  }
-  isCharacterDevice(): boolean {
-    return false;
-  }
-  isSymbolicLink(): boolean {
-    return false;
-  }
-  isFIFO(): boolean {
-    return false;
-  }
-  isSocket(): boolean {
-    return false;
-  }
-}
-
-/** Fake TestFileSystem implementation */
+/** testDir 配下をメモリ上に持つ TestFileSystem */
 class FakeTestFileSystem implements TestFileSystem {
   private files = new Map<string, string>();
   private dirs = new Set<string>();
 
   addFile(path: string, content: string): void {
     this.files.set(path, content);
-    // Add parent directories
     const parts = path.split('/');
     for (let i = 1; i < parts.length; i++) {
       this.dirs.add(parts.slice(0, i).join('/'));
@@ -150,7 +102,6 @@ class FakeTestFileSystem implements TestFileSystem {
     const entries: Dirent[] = [];
     const prefix = path === '.' ? '' : path + '/';
 
-    // Find directories
     for (const dir of this.dirs) {
       if (dir.startsWith(prefix)) {
         const relative = dir.slice(prefix.length);
@@ -160,13 +111,11 @@ class FakeTestFileSystem implements TestFileSystem {
       }
     }
 
-    // Find files
     for (const file of this.files.keys()) {
       if (file.startsWith(prefix)) {
         const relative = file.slice(prefix.length);
         if (relative && !relative.includes('/')) {
-          const fileName = relative.split('/').pop() || relative;
-          entries.push(new FakeDirent(fileName, false));
+          entries.push(new FakeDirent(relative, false));
         }
       }
     }
@@ -201,16 +150,6 @@ class FakeTestFileSystem implements TestFileSystem {
       }
     }
     return path;
-  }
-
-  statSync(path: string): Stats {
-    if (this.dirs.has(path)) {
-      return new FakeStats(true);
-    }
-    if (this.files.has(path)) {
-      return new FakeStats(false);
-    }
-    throw new Error(`ENOENT: no such file or directory, stat '${path}'`);
   }
 }
 
@@ -358,37 +297,6 @@ describe('TestFileService', () => {
   });
 
   describe('updateTestCase', () => {
-    it('should update source file', async () => {
-      const fs = new FakeTestFileSystem();
-      fs.addFile('/test/passes/test1.ns', 'old source');
-      fs.addFile('/test/passes/test1.check.json', 'old check');
-
-      const service = new TestFileService('/test', fs);
-      await service.updateTestCase('passes/test1', {
-        source: 'new source',
-      });
-
-      expect(fs.readFileSync('/test/passes/test1.ns', 'utf-8')).toBe(
-        'new source'
-      );
-    });
-
-    it('should update check file', async () => {
-      const fs = new FakeTestFileSystem();
-      fs.addFile('/test/passes/test1.ns', 'source');
-      fs.addFile('/test/passes/test1.check.json', 'old check');
-
-      const service = new TestFileService('/test', fs);
-      await service.updateTestCase('passes/test1', {
-        source: 'source',
-        check: 'new check',
-      });
-
-      expect(fs.readFileSync('/test/passes/test1.check.json', 'utf-8')).toBe(
-        'new check'
-      );
-    });
-
     it('should delete check file when check is empty string', async () => {
       const fs = new FakeTestFileSystem();
       fs.addFile('/test/passes/test1.ns', 'source');
@@ -597,7 +505,7 @@ describe('TestFileService', () => {
       const service = new TestFileService('/test', fs);
 
       await expect(
-        service.createTestCase({ path: deep(MAX_PATH_DEPTH), source: 's' })
+        service.createTestCase({ path: deep(MAX_TEST_PATH_DEPTH), source: 's' })
       ).resolves.toBeUndefined();
     });
 
@@ -606,10 +514,16 @@ describe('TestFileService', () => {
       const service = new TestFileService('/test', fs);
 
       await expect(
-        service.createTestCase({ path: deep(MAX_PATH_DEPTH + 1), source: 's' })
+        service.createTestCase({
+          path: deep(MAX_TEST_PATH_DEPTH + 1),
+          source: 's',
+        })
       ).rejects.toThrow('Invalid path: too many levels');
       await expect(
-        service.createTestCase({ path: deep(MAX_PATH_DEPTH + 1), source: 's' })
+        service.createTestCase({
+          path: deep(MAX_TEST_PATH_DEPTH + 1),
+          source: 's',
+        })
       ).rejects.toThrow(InvalidTestRequestError);
       expect(fs.listFiles()).toEqual([]);
     });

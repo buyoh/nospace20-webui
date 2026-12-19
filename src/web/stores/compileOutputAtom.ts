@@ -26,15 +26,9 @@ export type WhitespaceDisplayMode = 'raw' | 'visible';
  */
 export const whitespaceDisplayModeAtom = atom<WhitespaceDisplayMode>('visible');
 
-/**
- * 直前のコンパイル結果ステータス。
- * - null: コンパイル未実行またはコンパイル中
- * - 'success': コンパイル成功
- * - 'error': コンパイル失敗（エラーあり）
- */
+/** 直前のコンパイル結果ステータス。null はコンパイル未実行またはコンパイル中 */
 export type CompileStatus = 'success' | 'error' | null;
 
-/** 直前のコンパイル結果ステータスを保持する atom */
 export const compileStatusAtom = atom<CompileStatus>(null);
 
 /**

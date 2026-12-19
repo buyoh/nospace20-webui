@@ -2,7 +2,7 @@
 export type RequestIdGenerator = () => string;
 
 /** crypto.randomUUID を提供するオブジェクト（テスト時に差し替えられるよう最小限の形にする） */
-export interface RandomUuidSource {
+interface RandomUuidSource {
   randomUUID?: () => string;
 }
 
@@ -13,8 +13,6 @@ export interface RandomUuidSource {
  * 使える場合はそれを使い、使えない場合は時刻・連番・乱数による識別子にフォールバックする。
  * （以前は WASM backend が crypto.randomUUID に直接依存しており、HTTP で配信すると
  * run() / compile() が TypeError を投げて WASM 実行が一切できなくなっていた）
- *
- * @param source randomUUID の提供元。省略時は globalThis.crypto
  */
 export function createDefaultRequestIdGenerator(
   source: RandomUuidSource | undefined = globalThis.crypto

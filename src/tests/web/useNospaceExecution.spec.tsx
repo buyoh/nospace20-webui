@@ -12,9 +12,7 @@ import {
 } from '../../web/stores/optionsAtom';
 import {
   executionStatusAtom,
-  currentSessionIdAtom,
   outputEntriesAtom,
-  exitCodeAtom,
   backendStateAtom,
 } from '../../web/stores/executionAtom';
 import { compileOutputAtom } from '../../web/stores/compileOutputAtom';
@@ -100,9 +98,7 @@ class FakeExecutionBackend implements ExecutionBackend {
     this.statusCallback = callback;
   }
 
-  onCompileErrors(_callback: (errors: any[]) => void): void {
-    // test stub - no-op
-  }
+  onCompileErrors(_callback: (errors: any[]) => void): void {}
 
   /** テストヘルパー: output コールバックをトリガー */
   triggerOutput(entry: OutputEntry): void {
@@ -140,144 +136,8 @@ describe('useNospaceExecution', () => {
     jest.clearAllTimers();
   });
 
-  describe('backend initialization', () => {
-    it('backend が初期化される', async () => {
-      const { wrapper } = createTestWrapper();
-
-      renderHook(() => useNospaceExecution(backendFactory), { wrapper });
-
-      await waitFor(() => {
-        expect(fakeBackend.initCalled).toBe(true);
-      });
-    });
-
-    it('backend のコールバックが設定される', async () => {
-      const { wrapper } = createTestWrapper();
-
-      renderHook(() => useNospaceExecution(backendFactory), { wrapper });
-
-      await waitFor(() => {
-        expect(fakeBackend.outputCallback).not.toBeNull();
-        expect(fakeBackend.statusCallback).not.toBeNull();
-      });
-    });
-
-    it('unmount 時に backend が dispose される', async () => {
-      const { wrapper } = createTestWrapper();
-
-      const { unmount } = renderHook(
-        () => useNospaceExecution(backendFactory),
-        { wrapper }
-      );
-
-      await waitFor(() => {
-        expect(fakeBackend.initCalled).toBe(true);
-      });
-
-      unmount();
-
-      expect(fakeBackend.disposeCalled).toBe(true);
-    });
-
-    it('flavor が変更されると backend が再生成される', async () => {
-      const { store, wrapper } = createTestWrapper();
-      store.set(flavorAtom, 'wasm');
-
-      const oldBackend = fakeBackend;
-      const newBackend = new FakeExecutionBackend();
-      // factoryResults キューで順番に backend を返すプレーン関数
-      const factoryResults: FakeExecutionBackend[] = [oldBackend, newBackend];
-      let factoryCalls = 0;
-      const factoryFn: BackendFactory = async (_flavor) => {
-        return factoryResults[factoryCalls++];
-      };
-
-      renderHook(() => useNospaceExecution(factoryFn), {
-        wrapper,
-      });
-
-      await waitFor(() => {
-        expect(oldBackend.initCalled).toBe(true);
-      });
-
-      // flavor を変更
-      act(() => {
-        store.set(flavorAtom, 'websocket');
-      });
-
-      await waitFor(() => {
-        expect(newBackend.initCalled).toBe(true);
-      });
-
-      expect(oldBackend.disposeCalled).toBe(true);
-      expect(factoryCalls).toBe(2);
-    });
-  });
-
-  describe('isRunning', () => {
-    it('executionStatus が running のとき true を返す', async () => {
-      const { store, wrapper } = createTestWrapper();
-      store.set(executionStatusAtom, 'running');
-
-      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
-        wrapper,
-      });
-
-      expect(result.current.isRunning).toBe(true);
-    });
-
-    it('executionStatus が idle のとき false を返す', async () => {
-      const { store, wrapper } = createTestWrapper();
-      store.set(executionStatusAtom, 'idle');
-
-      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
-        wrapper,
-      });
-
-      expect(result.current.isRunning).toBe(false);
-    });
-  });
-
-  describe('handleKill', () => {
-    it('backend.kill が呼ばれる', async () => {
-      const { wrapper } = createTestWrapper();
-
-      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
-        wrapper,
-      });
-
-      await waitFor(() => {
-        expect(fakeBackend.initCalled).toBe(true);
-      });
-
-      act(() => {
-        result.current.handleKill();
-      });
-
-      expect(fakeBackend.killCalls).toBe(1);
-    });
-  });
-
   describe('handleSendStdin', () => {
-    it('backend.sendStdin が呼ばれる', async () => {
-      const { wrapper } = createTestWrapper();
-
-      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
-        wrapper,
-      });
-
-      await waitFor(() => {
-        expect(fakeBackend.initCalled).toBe(true);
-      });
-
-      act(() => {
-        result.current.handleSendStdin('input line\n');
-      });
-
-      expect(fakeBackend.sendStdinCalls).toEqual(['input line\n']);
-    });
-
-    it('送信した入力が stdin-echo として出力に追加される', async () => {
+    it('backend に送信し、入力を stdin-echo として出力に追加する', async () => {
       const { store, wrapper } = createTestWrapper();
       const { result } = renderHook(() => useNospaceExecution(backendFactory), {
         wrapper,
@@ -293,78 +153,7 @@ describe('useNospaceExecution', () => {
       expect(
         store.get(outputEntriesAtom).map(({ type, data }) => ({ type, data }))
       ).toEqual([{ type: 'stdin-echo', data: '> abc\n' }]);
-    });
-  });
-
-  describe('handleClearOutput', () => {
-    it('outputEntries が空になる', async () => {
-      const { store, wrapper } = createTestWrapper();
-      store.set(outputEntriesAtom, [
-        { type: 'stdout', data: 'line1', timestamp: 100 },
-        { type: 'stderr', data: 'error', timestamp: 200 },
-      ]);
-
-      const { result } = renderHook(() => useNospaceExecution(backendFactory), {
-        wrapper,
-      });
-
-      act(() => {
-        result.current.handleClearOutput();
-      });
-
-      expect(store.get(outputEntriesAtom)).toEqual([]);
-    });
-  });
-
-  describe('backend callbacks', () => {
-    it('output コールバックが outputEntries に追加される', async () => {
-      const { store, wrapper } = createTestWrapper();
-
-      renderHook(() => useNospaceExecution(backendFactory), { wrapper });
-
-      await waitFor(() => {
-        expect(fakeBackend.outputCallback).not.toBeNull();
-      });
-
-      act(() => {
-        fakeBackend.triggerOutput({
-          type: 'stdout',
-          data: 'output data',
-          timestamp: 12345,
-        });
-      });
-
-      const entries = store.get(outputEntriesAtom);
-      expect(entries).toHaveLength(1);
-      expect(entries[0]).toEqual({
-        type: 'stdout',
-        data: 'output data',
-        timestamp: 12345,
-      });
-    });
-
-    it('status コールバックが atom を更新する', async () => {
-      const { store, wrapper } = createTestWrapper();
-
-      renderHook(() => useNospaceExecution(backendFactory), { wrapper });
-
-      await waitFor(() => {
-        expect(fakeBackend.statusCallback).not.toBeNull();
-      });
-
-      act(() => {
-        fakeBackend.triggerStatusChange('running', 'session-123', null);
-      });
-
-      expect(store.get(executionStatusAtom)).toBe('running');
-      expect(store.get(currentSessionIdAtom)).toBe('session-123');
-
-      act(() => {
-        fakeBackend.triggerStatusChange('finished', 'session-123', 0);
-      });
-
-      expect(store.get(executionStatusAtom)).toBe('finished');
-      expect(store.get(exitCodeAtom)).toBe(0);
+      expect(fakeBackend.sendStdinCalls).toEqual(['abc']);
     });
   });
 

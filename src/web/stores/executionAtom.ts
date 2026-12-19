@@ -12,12 +12,8 @@ import {
 
 /** 現在の実行状態 */
 export const executionStatusAtom = atom<ExecutionStatus>('idle');
-/** 現在実行中のセッション ID */
-export const currentSessionIdAtom = atom<string | null>(null);
 /** 出力パネルに表示するエントリの一覧 */
 export const outputEntriesAtom = atom<OutputEntry[]>([]);
-/** 最後の実行の終了コード */
-export const exitCodeAtom = atom<number | null>(null);
 
 /**
  * 実行バックエンドの状態。Run / Compile の有効条件は `kind === 'ready'` で判断する。
@@ -32,7 +28,6 @@ export type BackendState =
   | { kind: 'disconnected' }
   | { kind: 'error'; message: string };
 
-/** 実行バックエンドの状態 */
 export const backendStateAtom = atom<BackendState>({ kind: 'initializing' });
 
 /** 現在の flavor の backend が対応する機能（flavor から静的に決まる） */

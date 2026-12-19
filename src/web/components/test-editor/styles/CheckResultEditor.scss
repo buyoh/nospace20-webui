@@ -16,7 +16,6 @@
   .editor-body {
     width: 100%;
 
-    // JSON テキストビュー
     .check-result-json-view {
       // common-textarea の値から min-height / padding / font-size を上書き
       .json-editor {
@@ -36,7 +35,6 @@
       }
     }
 
-    // 共通: 配列エディタ
     .array-editor {
       display: flex;
       flex-direction: column;
@@ -48,7 +46,6 @@
         gap: 6px;
         align-items: center;
 
-        // TextInput を flex: 1 に
         .common-text-input {
           flex: 1;
           padding: 4px 8px;
@@ -57,7 +54,6 @@
       }
     }
 
-    // trace フォーム
     .success-trace-form {
       > label {
         display: block;
@@ -67,7 +63,6 @@
       }
     }
 
-    // IO フォーム
     .success-io-form {
       .mode-selector {
         margin-bottom: 12px;
@@ -101,7 +96,6 @@
           align-items: center;
           margin-bottom: 8px;
 
-          // TextInput を flex: 1 に
           .common-text-input {
             flex: 1;
             padding: 4px 8px;
@@ -111,7 +105,6 @@
       }
     }
 
-    // Compile Error フォーム
     .compile-error-form {
       > label {
         display: block;
@@ -121,7 +114,6 @@
       }
     }
 
-    // Parse Error フォーム
     .parse-error-form {
       > label {
         display: block;

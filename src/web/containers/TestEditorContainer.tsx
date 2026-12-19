@@ -35,7 +35,6 @@ export const TestEditorContainer: React.FC = () => {
   const editor = useTestEditor();
   const { loadTree, selectedPath } = testTree;
 
-  // マウント時にテストツリーを読み込む
   useEffect(() => {
     void loadTree();
   }, []);
@@ -57,7 +56,6 @@ export const TestEditorContainer: React.FC = () => {
   const handleCreate = async (params: TestCaseCreateParams) => {
     // 成功時は作成したテストが選択され、読み込まれる
     if (await editor.create(params)) {
-      // Reload tree to reflect the new test
       await loadTree();
     }
   };

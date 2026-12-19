@@ -7,9 +7,7 @@ import { useCheckResultEditor } from '../../hooks/useCheckResultEditor';
 import './styles/CheckResultEditor.scss';
 
 interface CheckResultEditorProps {
-  /** 編集中の JSON 文字列 */
   value: string;
-  /** 値が変更されたときのコールバック */
   onChange: (json: string) => void;
   /** 無効化フラグ（保存中など） */
   disabled?: boolean;

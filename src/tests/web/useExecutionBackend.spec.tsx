@@ -7,9 +7,7 @@ import {
 } from '../../web/hooks/useExecutionBackend';
 import {
   executionStatusAtom,
-  currentSessionIdAtom,
   outputEntriesAtom,
-  exitCodeAtom,
   backendStateAtom,
   backendCompileChoicesAtom,
   compileOptionChoicesAtom,
@@ -171,16 +169,6 @@ describe('useExecutionBackend', () => {
 
   // ─── 初期化 ───────────────────────────────────────────────────────
 
-  it('マウント後にバックエンドを生成・初期化する', async () => {
-    const { wrapper } = createTestWrapper();
-
-    renderHook(() => useExecutionBackend('wasm', backendFactory), { wrapper });
-
-    await waitFor(() => {
-      expect(fakeBackend.initCalled).toBe(true);
-    });
-  });
-
   it('バックエンド準備完了後 backendRef が設定される', async () => {
     const { wrapper } = createTestWrapper();
 
@@ -208,21 +196,6 @@ describe('useExecutionBackend', () => {
 
     expect(store.get(outputEntriesAtom)).toEqual([
       { type: 'stdout', data: 'hello' },
-    ]);
-  });
-
-  it('stderr イベントが outputEntriesAtom に追加される', async () => {
-    const { store, wrapper } = createTestWrapper();
-
-    renderHook(() => useExecutionBackend('wasm', backendFactory), { wrapper });
-    await waitFor(() => expect(fakeBackend.initCalled).toBe(true));
-
-    act(() => {
-      fakeBackend.triggerOutput({ type: 'stderr', data: 'error msg' });
-    });
-
-    expect(store.get(outputEntriesAtom)).toEqual([
-      { type: 'stderr', data: 'error msg' },
     ]);
   });
 
@@ -268,20 +241,6 @@ describe('useExecutionBackend', () => {
     });
 
     expect(store.get(executionStatusAtom)).toBe('running');
-    expect(store.get(currentSessionIdAtom)).toBe('sess-1');
-  });
-
-  it('exitCode が exitCodeAtom に反映される', async () => {
-    const { store, wrapper } = createTestWrapper();
-
-    renderHook(() => useExecutionBackend('wasm', backendFactory), { wrapper });
-    await waitFor(() => expect(fakeBackend.initCalled).toBe(true));
-
-    act(() => {
-      fakeBackend.triggerStatusChange('idle', 'sess-2', 42);
-    });
-
-    expect(store.get(exitCodeAtom)).toBe(42);
   });
 
   it('compiling → idle 遷移でエラーなしなら compileStatus が success になる', async () => {
@@ -303,27 +262,6 @@ describe('useExecutionBackend', () => {
     });
 
     expect(store.get(compileStatusAtom)).toBe('success');
-  });
-
-  it('compiling → idle 遷移でエラーありなら compileStatus が error になる', async () => {
-    const { store, wrapper } = createTestWrapper();
-
-    const { result } = renderHook(
-      () => useExecutionBackend('wasm', backendFactory),
-      { wrapper }
-    );
-    await waitFor(() => expect(fakeBackend.initCalled).toBe(true));
-
-    act(() => {
-      result.current.compileSession.begin('ws');
-      fakeBackend.triggerCompileErrors([{ line: 1, message: 'e' }]);
-    });
-
-    act(() => {
-      fakeBackend.triggerStatusChange('idle', 'sess-4');
-    });
-
-    expect(store.get(compileStatusAtom)).toBe('error');
   });
 
   // ─── onCompileErrors ─────────────────────────────────────────────

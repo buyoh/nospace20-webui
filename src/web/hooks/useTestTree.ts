@@ -13,9 +13,7 @@ import {
   type ConfirmFn,
 } from './useDiscardChangesGuard';
 
-/**
- * テストツリーの管理
- */
+/** テストツリーの管理 */
 export function useTestTree(
   client: TestApiClient = testApiClient,
   confirm: ConfirmFn = defaultConfirm
@@ -27,9 +25,6 @@ export function useTestTree(
   const [isCreateMode, setIsCreateMode] = useAtom(testEditorCreateModeAtom);
   const canDiscard = useDiscardChangesGuard(confirm);
 
-  /**
-   * テストツリーをサーバーから取得してatomに反映
-   */
   const loadTree = async () => {
     setIsLoading(true);
     setError(null);

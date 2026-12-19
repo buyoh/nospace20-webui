@@ -10,12 +10,8 @@ import {
   type LanguageSubset,
   type RunOptions,
 } from '../../interfaces/NospaceTypes';
-import type {
-  ExecutionBackend,
-  ExecutionBackendCapabilities,
-} from './ExecutionBackend';
+import type { ExecutionBackend } from './ExecutionBackend';
 import {
-  BACKEND_CAPABILITIES,
   DEFAULT_COMPILE_OPTION_CHOICES,
   type CompileOptionChoices,
 } from './backendCapabilities';
@@ -23,7 +19,6 @@ import {
   formatErrorEntries,
   isNospaceErrorResult,
 } from '../libs/formatNospaceErrors';
-
 import {
   clampMaxMemoryCells,
   clampMaxTotalSteps,
@@ -75,13 +70,11 @@ function isCompileTarget(value: string): value is CompileTarget {
  * テスト時に環境に依存しないフェイク実装を注入できる。
  */
 export interface Nospace20Loader {
-  /** WASM モジュールを初期化する */
   initNospace20Wasm(): Promise<void>;
   /** nospace20 API（WASM モジュール）を返す */
   getNospace20(): any;
 }
 
-/** デフォルトローダー（実際のローダー模ジュールを使用） */
 const defaultLoader: Nospace20Loader = {
   initNospace20Wasm,
   getNospace20,
@@ -91,7 +84,6 @@ const defaultLoader: Nospace20Loader = {
 export class WasmExecutionBackend implements ExecutionBackend {
   readonly flavor = 'wasm' as const;
 
-  private readonly loader: Nospace20Loader;
   /** 実行中の VM（dispose で解放するための参照）。ループ内では常にローカル変数の VM を使う */
   private vm: any | null = null;
   /** 解放済みの VM（二重解放の防止） */
@@ -115,14 +107,7 @@ export class WasmExecutionBackend implements ExecutionBackend {
   private compileErrorsCallback: ((errors: any[]) => void) | null = null;
   private ready = false;
 
-  /**
-   * @param loader nospace20 WASM ローダー。省略時はデフォルトローダーを使用する。
-   */
-  constructor(loader: Nospace20Loader = defaultLoader) {
-    this.loader = loader;
-  }
-
-  static capabilities: ExecutionBackendCapabilities = BACKEND_CAPABILITIES.wasm;
+  constructor(private readonly loader: Nospace20Loader = defaultLoader) {}
 
   async init(): Promise<void> {
     await this.loader.initNospace20Wasm();
@@ -158,7 +143,6 @@ export class WasmExecutionBackend implements ExecutionBackend {
   }
 
   run(code: string, options: RunOptions, stdinData?: string): void {
-    // Kill any existing execution.
     this.kill();
 
     const sessionId = this.generateSessionId();
@@ -167,19 +151,7 @@ export class WasmExecutionBackend implements ExecutionBackend {
     // 以降、旧実行の signal は active ではなくなり、旧実行の killed は通知されない
     this.activeSignal = signal;
 
-    const stepBudget = clampStepBudget(options.stepBudget);
-    const maxTotalSteps = clampMaxTotalSteps(options.maxTotalSteps);
-
-    // Start async execution loop
-    this.runAsync(
-      code,
-      options,
-      stdinData ?? '',
-      sessionId,
-      signal,
-      stepBudget,
-      maxTotalSteps
-    );
+    this.runAsync(code, options, stdinData ?? '', sessionId, signal);
   }
 
   private async runAsync(
@@ -187,9 +159,7 @@ export class WasmExecutionBackend implements ExecutionBackend {
     options: RunOptions,
     stdinData: string,
     sessionId: string,
-    signal: AbortSignal,
-    stepBudget: number,
-    maxTotalSteps: number
+    signal: AbortSignal
   ): Promise<void> {
     const nospace20 = this.loader.getNospace20();
     // BUG FIX: 以前はループ終了時に `this.vm?.free()` としていたため、run() で新しい実行に
@@ -211,7 +181,6 @@ export class WasmExecutionBackend implements ExecutionBackend {
       const randomizeHeap = options.randomizeHeap ?? null;
 
       if (options.language === 'ws') {
-        // Whitespace ソースを直接実行
         vm = nospace20.WasmWhitespaceVM.fromWhitespace(
           code,
           stdinData,
@@ -243,14 +212,7 @@ export class WasmExecutionBackend implements ExecutionBackend {
         timestamp: Date.now(),
       });
 
-      await this.runVmLoop(
-        adapter,
-        signal,
-        stepBudget,
-        maxTotalSteps,
-        sessionId,
-        options
-      );
+      await this.runVmLoop(adapter, signal, sessionId, options);
     } catch (e) {
       this.handleWasmError(e);
       this.statusCallback?.('error', sessionId);
@@ -271,15 +233,14 @@ export class WasmExecutionBackend implements ExecutionBackend {
   private async runVmLoop(
     adapter: VmAdapter,
     signal: AbortSignal,
-    stepBudget: number,
-    maxTotalSteps: number,
     sessionId: string,
     options: RunOptions
   ): Promise<void> {
+    const stepBudget = clampStepBudget(options.stepBudget);
+    const maxTotalSteps = clampMaxTotalSteps(options.maxTotalSteps);
     while (!signal.aborted) {
       const result = adapter.step(stepBudget);
 
-      // Flush stdout
       const stdout = adapter.flushStdout();
       if (stdout.length > 0) {
         this.outputCallback?.({
@@ -290,7 +251,6 @@ export class WasmExecutionBackend implements ExecutionBackend {
       }
 
       if (result.status === 'complete') {
-        // Debug info
         if (options.debug) {
           const traced = adapter.getTraced();
           if (traced && Object.keys(traced).length > 0) {
@@ -326,7 +286,6 @@ export class WasmExecutionBackend implements ExecutionBackend {
         break;
       }
 
-      // Check max steps
       if (adapter.totalSteps() >= maxTotalSteps) {
         this.outputCallback?.({
           type: 'stderr',
@@ -341,7 +300,7 @@ export class WasmExecutionBackend implements ExecutionBackend {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
 
-    // If aborted（新しい run() に置き換えられた場合は、新しい実行の状態を上書きしないよう通知しない）
+    // 新しい run() に置き換えられた場合は、新しい実行の状態を上書きしないよう通知しない
     if (signal.aborted && this.activeSignal === signal) {
       this.statusCallback?.('killed', sessionId);
       this.outputCallback?.({
@@ -374,10 +333,9 @@ export class WasmExecutionBackend implements ExecutionBackend {
         // CompileResult は discriminated union:
         //   { success: true, output: string } | { success: false, errors: WasmError[] }
         if (result.success) {
-          const outputData = result.output;
           this.outputCallback?.({
             type: 'stdout',
-            data: outputData,
+            data: result.output,
             timestamp: Date.now(),
           });
           this.statusCallback?.('finished', sessionId, 0);
@@ -388,7 +346,6 @@ export class WasmExecutionBackend implements ExecutionBackend {
             data: errorMessages + '\n',
             timestamp: Date.now(),
           });
-          // 構造化エラーをコールバックに渡す
           this.compileErrorsCallback?.(result.errors);
           this.statusCallback?.('error', sessionId);
         }
@@ -433,8 +390,7 @@ export class WasmExecutionBackend implements ExecutionBackend {
   }
 
   sendStdin(_data: string): void {
-    // WASM flavor doesn't support interactive stdin
-    // no-op
+    // 対話的な標準入力には非対応
   }
 
   kill(): void {

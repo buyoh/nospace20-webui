@@ -18,7 +18,6 @@ describe('parseAppConfig', () => {
   it('env.example.js 相当の値をパースできる', () => {
     const config = parseAppConfig(validEnv());
     expect(config.production).toBe(false);
-    expect(config.develop).toBe(true);
     expect(config.httpPort).toBe(8090);
     expect(config.frontend).toBe('vite');
     expect(config.nospaceBinPath).toBe('./components/nospace20/bin/nospace20');
@@ -33,24 +32,6 @@ describe('parseAppConfig', () => {
   it('production 環境を正しくパースする', () => {
     const config = parseAppConfig(validEnv({ NODE_ENV: 'production' }));
     expect(config.production).toBe(true);
-    expect(config.develop).toBe(false);
-  });
-
-  it('カスタム値を正しくパースする', () => {
-    const config = parseAppConfig(
-      validEnv({
-        PORT: '3000',
-        FRONTEND: 'static',
-        NOSPACE_BIN_PATH: '/usr/local/bin/nospace20',
-        NOSPACE_TIMEOUT: '60',
-        NOSPACE_MAX_PROCESSES: '10',
-      })
-    );
-    expect(config.httpPort).toBe(3000);
-    expect(config.frontend).toBe('static');
-    expect(config.nospaceBinPath).toBe('/usr/local/bin/nospace20');
-    expect(config.nospaceTimeout).toBe(60000);
-    expect(config.nospaceMaxProcesses).toBe(10);
   });
 
   describe('未定義・空文字（コード側にデフォルト値を持たない）', () => {

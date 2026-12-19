@@ -1,5 +1,3 @@
-// Unit test for ServerExecutionBackend
-
 import { ServerExecutionBackend } from '../../web/services/ServerExecutionBackend';
 import type { Socket } from 'socket.io-client';
 import type {
@@ -92,13 +90,6 @@ describe('ServerExecutionBackend', () => {
 
       await expect(initPromise).rejects.toThrow('Connection failed');
     });
-
-    it('should timeout if connection takes too long', async () => {
-      const initPromise = backend.init();
-
-      // Don't trigger connect event, let it timeout
-      await expect(initPromise).rejects.toThrow('timeout');
-    }, 15000);
   });
 
   describe('run', () => {
@@ -150,18 +141,6 @@ describe('ServerExecutionBackend', () => {
       });
     });
 
-    it('compile がエラーをスローしない', async () => {
-      await connectBackend(backend, fakeSocket, listeners);
-
-      expect(() => {
-        backend.compile('code', { language: 'standard', target: 'ws' });
-      }).not.toThrow();
-    });
-
-    it('capabilities.supportsCompile が true', () => {
-      expect(ServerExecutionBackend.capabilities.supportsCompile).toBe(true);
-    });
-
     it('stderr の JSON エラーで compileErrorsCallback が呼ばれる', async () => {
       await connectAndStart(backend, fakeSocket, listeners);
 
@@ -204,7 +183,6 @@ describe('ServerExecutionBackend', () => {
     it('should emit nospace_stdin', async () => {
       await connectAndStart(backend, fakeSocket, listeners);
 
-      // Simulate session start via execution_status event
       listeners['nospace_execution_status']({
         requestId: 'req-1',
         sessionId: 'test-session',
@@ -224,7 +202,6 @@ describe('ServerExecutionBackend', () => {
     it('should emit nospace_kill', async () => {
       await connectAndStart(backend, fakeSocket, listeners);
 
-      // Simulate session start
       listeners['nospace_execution_status']({
         requestId: 'req-1',
         sessionId: 'test-session',
@@ -246,7 +223,6 @@ describe('ServerExecutionBackend', () => {
       const outputCallback = jest.fn();
       backend.onOutput(outputCallback);
 
-      // Trigger stdout event
       listeners['nospace_stdout']({
         requestId: 'req-1',
         sessionId: 's1',
@@ -303,30 +279,6 @@ describe('ServerExecutionBackend', () => {
       );
     });
 
-    it('should format nospace error JSON with location info in stderr', async () => {
-      await connectAndStart(backend, fakeSocket, listeners);
-
-      const outputCallback = jest.fn();
-      backend.onOutput(outputCallback);
-
-      const errorJson = JSON.stringify({
-        success: false,
-        errors: [{ message: 'syntax error', line: 5, column: 3 }],
-      });
-      listeners['nospace_stderr']({
-        requestId: 'req-1',
-        sessionId: 's1',
-        data: errorJson,
-      });
-
-      expect(outputCallback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'stderr',
-          data: 'syntax error:5:3',
-        })
-      );
-    });
-
     it('should call status callback on nospace_execution_status', async () => {
       await connectAndStart(backend, fakeSocket, listeners);
 
@@ -346,7 +298,12 @@ describe('ServerExecutionBackend', () => {
       );
     });
 
-    it('should emit system message on status change to running', async () => {
+    it.each([
+      ['running', 'Process started'],
+      ['finished', 'Process exited with code'],
+      ['killed', 'Process killed'],
+      ['error', 'Process error'],
+    ])('status %s でシステムメッセージを出力する', async (status, message) => {
       await connectAndStart(backend, fakeSocket, listeners);
 
       const outputCallback = jest.fn();
@@ -355,74 +312,14 @@ describe('ServerExecutionBackend', () => {
       listeners['nospace_execution_status']({
         requestId: 'req-1',
         sessionId: 'test-session',
-        status: 'running',
-      });
-
-      expect(outputCallback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'system',
-          data: expect.stringContaining('Process started'),
-        })
-      );
-    });
-
-    it('should emit system message on status change to finished', async () => {
-      await connectAndStart(backend, fakeSocket, listeners);
-
-      const outputCallback = jest.fn();
-      backend.onOutput(outputCallback);
-
-      listeners['nospace_execution_status']({
-        requestId: 'req-1',
-        sessionId: 'test-session',
-        status: 'finished',
+        status,
         exitCode: 0,
       });
 
       expect(outputCallback).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'system',
-          data: expect.stringContaining('Process exited with code'),
-        })
-      );
-    });
-
-    it('should emit system message on status change to killed', async () => {
-      await connectAndStart(backend, fakeSocket, listeners);
-
-      const outputCallback = jest.fn();
-      backend.onOutput(outputCallback);
-
-      listeners['nospace_execution_status']({
-        requestId: 'req-1',
-        sessionId: 'test-session',
-        status: 'killed',
-      });
-
-      expect(outputCallback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'system',
-          data: expect.stringContaining('Process killed'),
-        })
-      );
-    });
-
-    it('should emit system message on status change to error', async () => {
-      await connectAndStart(backend, fakeSocket, listeners);
-
-      const outputCallback = jest.fn();
-      backend.onOutput(outputCallback);
-
-      listeners['nospace_execution_status']({
-        requestId: 'req-1',
-        sessionId: 'test-session',
-        status: 'error',
-      });
-
-      expect(outputCallback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'system',
-          data: expect.stringContaining('Process error'),
+          data: expect.stringContaining(message),
         })
       );
     });

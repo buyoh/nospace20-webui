@@ -20,9 +20,7 @@ export interface ExecutionOptionsVisibility {
 
 /** ExecutionOptions の Props */
 export interface ExecutionOptionsProps {
-  /** 現在の設定値 */
   options: ExecutionOptionsValue;
-  /** 設定値の変更を通知する */
   onChange: (next: ExecutionOptionsValue) => void;
   /** 表示する項目。backend の対応機能と、呼び出し元のタブで効果があるかから、コンテナが決める */
   visibility: ExecutionOptionsVisibility;
@@ -39,7 +37,6 @@ export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
 }) => {
   return (
     <CollapsibleSection title="Execution Options" className="execution-options">
-      {/* Debug trace — 両 flavor で利用可能 */}
       <div className="option-group">
         <Checkbox
           label="Debug trace (--debug)"
@@ -48,7 +45,6 @@ export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
         />
       </div>
 
-      {/* Strict heap — 両 flavor で利用可能 */}
       <div className="option-group">
         <Checkbox
           label="Strict heap (--strict-heap)"
@@ -59,7 +55,7 @@ export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
         />
       </div>
 
-      {/* Randomize heap — 両 flavor で利用可能（strict heap が優先される） */}
+      {/* strict heap が指定されていればそちらが優先される */}
       <div className="option-group">
         <Checkbox
           label="Randomize heap (--randomize-heap)"
@@ -70,7 +66,6 @@ export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
         />
       </div>
 
-      {/* Max Memory Cells — 両 flavor で利用可能（0 は無制限） */}
       <div className="option-group">
         <label>
           <span>Max Memory Cells (0 = unlimited):</span>
@@ -94,7 +89,6 @@ export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
         </label>
       </div>
 
-      {/* Input Mode — 対話入力に対応し、かつ入力モードに効果がある場合のみ */}
       {visibility.inputMode && (
         <div className="option-group">
           <label>
@@ -115,7 +109,6 @@ export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
         </div>
       )}
 
-      {/* Step Budget — ステップ数の制限に対応する backend のみ */}
       {visibility.stepLimits && (
         <div className="option-group">
           <label>
@@ -133,7 +126,6 @@ export const ExecutionOptions: React.FC<ExecutionOptionsProps> = ({
         </div>
       )}
 
-      {/* Max Total Steps — ステップ数の制限に対応する backend のみ */}
       {visibility.stepLimits && (
         <div className="option-group">
           <label>

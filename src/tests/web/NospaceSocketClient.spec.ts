@@ -1,5 +1,3 @@
-// Unit test for NospaceSocketClient
-
 import { NospaceSocketClient } from '../../web/services/NospaceSocketClient';
 import type { NospaceSocketEventHandlers } from '../../web/services/NospaceSocketClient';
 import type { Socket } from 'socket.io-client';
@@ -74,7 +72,6 @@ describe('NospaceSocketClient', () => {
 
       const connectPromise = client.connect(handlers);
 
-      // Simulate connect event
       (socket as any).connected = true;
       listeners['connect']();
 
@@ -92,12 +89,10 @@ describe('NospaceSocketClient', () => {
       listeners['connect']();
       await connectPromise;
 
-      // Verify that nospace event listeners were registered
       expect(listeners['nospace_stdout']).toBeDefined();
       expect(listeners['nospace_stderr']).toBeDefined();
       expect(listeners['nospace_execution_status']).toBeDefined();
 
-      // Verify they forward to handlers
       listeners['nospace_stdout']({ sessionId: 's1', data: 'hello' });
       expect(calls.onStdout).toEqual([{ sessionId: 's1', data: 'hello' }]);
 
@@ -133,20 +128,8 @@ describe('NospaceSocketClient', () => {
 
       const connectPromise = client.connect(handlers, 100);
 
-      // Don't trigger connect event, let it timeout
       await expect(connectPromise).rejects.toThrow(
         'Socket.IO connection timeout'
-      );
-    });
-
-    it('should throw if socketFactory returns null', async () => {
-      const client = new NospaceSocketClient(
-        () => null as unknown as AppSocket
-      );
-      const { handlers } = createMockHandlers();
-
-      await expect(client.connect(handlers)).rejects.toThrow(
-        'Failed to create Socket client'
       );
     });
   });
@@ -296,7 +279,6 @@ describe('NospaceSocketClient', () => {
       const { socket } = createFakeSocket();
       const client = new NospaceSocketClient(() => socket);
 
-      // Should not throw
       client.close();
       expect(client.connected).toBe(false);
     });

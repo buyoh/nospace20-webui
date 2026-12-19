@@ -12,7 +12,7 @@ import { SuccessIOForm } from '../check-result-forms/SuccessIOForm';
 import { CompileErrorForm } from '../check-result-forms/CompileErrorForm';
 import { ParseErrorForm } from '../check-result-forms/ParseErrorForm';
 
-export interface CheckResultFormViewProps {
+interface CheckResultFormViewProps {
   type: CheckResultType;
   schema: CheckResultSchema;
   onChange: (schema: CheckResultSchema) => void;

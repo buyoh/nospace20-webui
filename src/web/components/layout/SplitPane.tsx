@@ -31,10 +31,8 @@ export const SplitPane: React.FC<SplitPaneProps> = ({
       const containerWidth = containerRect.width;
       const mouseX = e.clientX - containerRect.left;
 
-      // Calculate new left width percentage
       let newLeftWidth = (mouseX / containerWidth) * 100;
 
-      // Apply min width constraints
       const minLeftPercent = (minLeftWidth / containerWidth) * 100;
       const minRightPercent = (minRightWidth / containerWidth) * 100;
 

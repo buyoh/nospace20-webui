@@ -1,12 +1,8 @@
-// バックエンドのライフサイクル管理 + イベント配線フック
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSetAtom } from 'jotai';
 import {
   executionStatusAtom,
-  currentSessionIdAtom,
   outputEntriesAtom,
-  exitCodeAtom,
   backendStateAtom,
   backendCompileChoicesAtom,
 } from '../stores/executionAtom';
@@ -73,8 +69,6 @@ export function useExecutionBackend(
   const setCompileStatus = useSetAtom(compileStatusAtom);
   const setCompileCompletionCount = useSetAtom(compileCompletionCountAtom);
   const setExecutionStatus = useSetAtom(executionStatusAtom);
-  const setCurrentSessionId = useSetAtom(currentSessionIdAtom);
-  const setExitCode = useSetAtom(exitCodeAtom);
   const setBackendState = useSetAtom(backendStateAtom);
   const setBackendCompileChoices = useSetAtom(backendCompileChoicesAtom);
 
@@ -126,7 +120,6 @@ export function useExecutionBackend(
     // 初回マウントと再試行（flavor 不変）では、既存の状態を維持する
     if (lastFlavorRef.current !== null && lastFlavorRef.current !== flavor) {
       setExecutionStatus('idle');
-      setCurrentSessionId(null);
       setCompileStatus(null);
       setBackendCompileChoices(null);
       compileSession.abort();
@@ -158,19 +151,14 @@ export function useExecutionBackend(
           }
         });
 
-        backend.onStatusChange((status, sessionId, exitCode) => {
+        backend.onStatusChange((status) => {
           if (isStale()) return;
-          // コンパイル中に非 compiling の status を受け取ったら、コンパイルの成否を確定する
           const result = compileSession.handleStatus(status);
           if (result) {
             setCompileStatus(result);
             setCompileCompletionCount((n) => n + 1);
           }
           setExecutionStatus(status);
-          setCurrentSessionId(sessionId);
-          if (exitCode !== undefined) {
-            setExitCode(exitCode ?? null);
-          }
         });
 
         backend.onCompileErrors((errors) => {
@@ -194,7 +182,6 @@ export function useExecutionBackend(
           }
         });
 
-        // バックエンドを初期化
         await backend.init();
         if (cancelled) return; // dispose は cleanup が行う
 
@@ -238,8 +225,6 @@ export function useExecutionBackend(
     setCompileStatus,
     setCompileCompletionCount,
     setExecutionStatus,
-    setCurrentSessionId,
-    setExitCode,
     setBackendState,
     setBackendCompileChoices,
     compileSession,

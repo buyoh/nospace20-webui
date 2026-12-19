@@ -1,7 +1,7 @@
 import React from 'react';
 import { RadioGroup } from '../../common/RadioGroup';
 
-export interface CheckResultModeToggleProps {
+interface CheckResultModeToggleProps {
   mode: 'form' | 'json';
   onChange: (mode: 'form' | 'json') => void;
   disabled?: boolean;

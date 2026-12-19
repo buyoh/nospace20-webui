@@ -44,8 +44,6 @@ export interface ExecutionBackend {
 
   /**
    * Compile only (no execution).
-   * WebSocket flavor: not supported (future implementation)
-   * WASM flavor: use compile() API
    */
   compile(code: string, options: CompileOptions): void;
 
@@ -75,10 +73,7 @@ export interface ExecutionBackend {
       exitCode?: number | null
     ) => void
   ): void;
-  /**
-   * コンパイルエラー発生時に構造化エラー配列を通知するコールバックを設定する。
-   * WebSocket flavor は未対応のため no-op で実装する。
-   */
+  /** コンパイルエラー発生時に構造化エラー配列を通知するコールバックを設定する */
   onCompileErrors(callback: (errors: NospaceErrorEntry[]) => void): void;
   /**
    * サーバとの接続状態の変化を通知するコールバックを設定する。
@@ -92,6 +87,3 @@ export interface ExecutionBackend {
    */
   getCompileOptionChoices?(): CompileOptionChoices;
 }
-
-// 対応機能の型は、UI からも参照するため静的情報のモジュールに置く
-export type { ExecutionBackendCapabilities } from './backendCapabilities';

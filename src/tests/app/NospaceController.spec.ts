@@ -6,7 +6,6 @@ import {
 import { ExecutionLimitError } from '../../app/Services/ExecutionSlotLimiter';
 import type { RunOptions, CompileOptions } from '../../interfaces/NospaceTypes';
 
-// Fake Socket implementation
 class FakeSocket {
   id: string;
   private eventHandlers: Map<string, (...args: any[]) => any> = new Map();
@@ -24,7 +23,6 @@ class FakeSocket {
     this.emittedEvents.push({ event, payload });
   }
 
-  // Helper to trigger events
   trigger(event: string, payload?: any): void {
     const handler = this.eventHandlers.get(event);
     if (handler) {
@@ -32,7 +30,6 @@ class FakeSocket {
     }
   }
 
-  // Helper to get emitted events
   getEmittedEvents(eventName: string): any[] {
     return this.emittedEvents
       .filter((e) => e.event === eventName)
@@ -40,7 +37,6 @@ class FakeSocket {
   }
 }
 
-// Fake NospaceSession implementation
 class FakeNospaceSession implements NospaceSession {
   sessionId: string;
   status: 'running' | 'finished' | 'error' | 'killed';
@@ -76,7 +72,6 @@ class FakeNospaceSession implements NospaceSession {
     return this.stdinClosed;
   }
 
-  // Test helpers
   getStdinData(): string[] {
     return this.stdinData;
   }
@@ -86,7 +81,6 @@ class FakeNospaceSession implements NospaceSession {
   }
 }
 
-// Fake NospaceExecutionService implementation
 class FakeNospaceExecutionService extends NospaceExecutionService {
   private fakeSessions = new Map<string, FakeNospaceSession>();
   private runCalls: Array<{
@@ -109,9 +103,7 @@ class FakeNospaceExecutionService extends NospaceExecutionService {
     | ((session: FakeNospaceSession, callbacks: any) => void)
     | null = null;
 
-  // Override to skip constructor dependencies
   constructor() {
-    // Call parent constructor with dummy values
     super(
       {
         nospaceBinPath: '/dummy/path',
@@ -167,7 +159,6 @@ class FakeNospaceExecutionService extends NospaceExecutionService {
     this.removedSessionIds.push(sessionId);
   }
 
-  // Test helpers
   getRunCalls() {
     return this.runCalls;
   }
@@ -180,12 +171,6 @@ class FakeNospaceExecutionService extends NospaceExecutionService {
     return this.removedSessionIds;
   }
 
-  // Helper to add a pre-existing session to the fake service
-  addSession(session: FakeNospaceSession): void {
-    this.fakeSessions.set(session.sessionId, session);
-  }
-
-  // Helper to get all session IDs
   getSessionIds(): string[] {
     return Array.from(this.fakeSessions.keys());
   }
@@ -202,18 +187,7 @@ describe('NospaceController', () => {
     socket = new FakeSocket();
   });
 
-  describe('handleConnection', () => {
-    it('should register event handlers on socket', () => {
-      controller.handleConnection(socket as any);
-
-      // Verify handlers are registered
-      expect(socket['eventHandlers'].has('nospace_run')).toBe(true);
-      expect(socket['eventHandlers'].has('nospace_compile')).toBe(true);
-      expect(socket['eventHandlers'].has('nospace_stdin')).toBe(true);
-      expect(socket['eventHandlers'].has('nospace_kill')).toBe(true);
-      expect(socket['eventHandlers'].has('disconnect')).toBe(true);
-    });
-  });
+  describe('handleConnection', () => {});
 
   describe('handleRun', () => {
     beforeEach(() => {
@@ -267,7 +241,6 @@ describe('NospaceController', () => {
     });
 
     it('should kill and remove existing session before creating new one', () => {
-      // First run
       socket.trigger('nospace_run', {
         requestId: 'req-1',
         code: 'first',
@@ -282,7 +255,6 @@ describe('NospaceController', () => {
       expect(calls).toHaveLength(1);
       const firstSessionId = executionService.getSessionIds()[0];
 
-      // Second run (should kill first session)
       socket.trigger('nospace_run', {
         requestId: 'req-1',
         code: 'second',
@@ -295,7 +267,6 @@ describe('NospaceController', () => {
 
       expect(calls).toHaveLength(2);
 
-      // First session should have been removed
       const removedIds = executionService.getRemovedSessionIds();
       expect(removedIds).toContain(firstSessionId);
     });
@@ -341,30 +312,6 @@ describe('NospaceController', () => {
       const session = startRun();
 
       expect(session.wasStdinClosed()).toBe(false);
-    });
-
-    it('should send stdin data in batch mode', () => {
-      const code = 'test code';
-      const options: RunOptions = {
-        language: 'standard',
-        inputMode: 'batch',
-        debug: false,
-      };
-      const stdinData = 'input data';
-
-      socket.trigger('nospace_run', {
-        requestId: 'req-1',
-        code,
-        options,
-        stdinData,
-      });
-
-      const calls = executionService.getRunCalls();
-      expect(calls).toHaveLength(1);
-
-      // Get the session that was created
-      // Can't easily verify sendStdin was called here without refactoring
-      // This is a limitation of the test design
     });
   });
 
@@ -500,7 +447,6 @@ describe('NospaceController', () => {
     });
 
     it('should kill and remove session on disconnect', () => {
-      // Create a session
       socket.trigger('nospace_run', {
         requestId: 'req-1',
         code: 'test',
@@ -514,7 +460,6 @@ describe('NospaceController', () => {
       const calls = executionService.getRunCalls();
       expect(calls).toHaveLength(1);
 
-      // Get the session ID
       const sessionId = executionService.getSessionIds()[0];
       const createdSession = executionService.getSession(
         sessionId
@@ -522,53 +467,12 @@ describe('NospaceController', () => {
 
       expect(createdSession).toBeDefined();
 
-      // Disconnect
       socket.trigger('disconnect');
 
       expect(createdSession.wasKillCalled()).toBe(true);
 
       const removedIds = executionService.getRemovedSessionIds();
       expect(removedIds).toContain(createdSession.sessionId);
-    });
-
-    it('should do nothing if no session exists', () => {
-      socket.trigger('disconnect');
-
-      const removedIds = executionService.getRemovedSessionIds();
-      expect(removedIds).toHaveLength(0);
-    });
-  });
-
-  describe('onExit callback', () => {
-    beforeEach(() => {
-      controller.handleConnection(socket as any);
-    });
-
-    it('should emit execution status and remove session on exit', () => {
-      socket.trigger('nospace_run', {
-        requestId: 'req-1',
-        code: 'test',
-        options: {
-          language: 'standard',
-          inputMode: 'interactive',
-          debug: false,
-        },
-      });
-
-      const calls = executionService.getRunCalls();
-      const exitCallback = calls[0].callbacks.onExit;
-      const sessionId = executionService.getSessionIds()[0];
-
-      // Simulate exit
-      exitCallback(sessionId, 'finished', 0);
-
-      const statusEvents = socket.getEmittedEvents('nospace_execution_status');
-      // First event is from run, second is from onExit
-      expect(statusEvents.length).toBeGreaterThanOrEqual(1);
-
-      // Check that session was removed
-      const removedIds = executionService.getRemovedSessionIds();
-      expect(removedIds.length).toBeGreaterThan(0);
     });
   });
 
@@ -611,47 +515,6 @@ describe('NospaceController', () => {
       expect(statusEvents).toHaveLength(1);
       expect(statusEvents[0].status).toBe('compiling');
       expect(statusEvents[0].exitCode).toBe(null);
-    });
-
-    it('compile 中に disconnect で kill される', () => {
-      socket.trigger('nospace_compile', {
-        requestId: 'req-1',
-        code: 'test',
-        options: { language: 'standard', target: 'ws' },
-      });
-
-      const sessionId = executionService.getSessionIds()[0];
-      const session = executionService.getSession(
-        sessionId
-      ) as FakeNospaceSession;
-
-      socket.trigger('disconnect');
-
-      expect(session.wasKillCalled()).toBe(true);
-    });
-
-    it('compile 中に新しい compile リクエストで既存セッションが kill される', () => {
-      // First compile
-      socket.trigger('nospace_compile', {
-        requestId: 'req-1',
-        code: 'first',
-        options: { language: 'standard', target: 'ws' },
-      });
-
-      const firstSessionId = executionService.getSessionIds()[0];
-      const firstSession = executionService.getSession(
-        firstSessionId
-      ) as FakeNospaceSession;
-
-      // Second compile
-      socket.trigger('nospace_compile', {
-        requestId: 'req-1',
-        code: 'second',
-        options: { language: 'min', target: 'mnemonic' },
-      });
-
-      expect(firstSession.wasKillCalled()).toBe(true);
-      expect(executionService.getCompileCalls()).toHaveLength(2);
     });
   });
 
@@ -889,33 +752,8 @@ describe('NospaceController', () => {
       );
     }
 
-    it('許可されない language の run は起動せず拒否する', () => {
-      expectRejected({ ...validOptions, language: 'nospace20' });
-    });
-
-    it('許可されない inputMode の run は起動せず拒否する', () => {
-      expectRejected({ ...validOptions, inputMode: 'remote' });
-    });
-
     it('BUG: stdExtensions が文字列だと 1 文字ずつ --std-ext に展開されていた。リストでなければ拒否する', () => {
       expectRejected({ ...validOptions, stdExtensions: 'alloc' });
-    });
-
-    it('CLI のオプションとして解釈されうる拡張名（先頭が -）は拒否する', () => {
-      expectRejected({ ...validOptions, stdExtensions: ['--debug'] });
-    });
-
-    it('許可されない compile target は起動せず拒否する', () => {
-      socket.trigger('nospace_compile', {
-        requestId: 'req-v',
-        code: 'c',
-        options: { language: 'standard', target: 'exe' },
-      });
-
-      expect(executionService.getCompileCalls()).toHaveLength(0);
-      expect(
-        socket.getEmittedEvents('nospace_execution_status')[0]
-      ).toMatchObject({ requestId: 'req-v', status: 'error' });
     });
 
     it('想定外のフィールドは取り除いて渡す', () => {

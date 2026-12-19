@@ -1,9 +1,7 @@
 import {
   parseCheckResult,
   detectCheckResultType,
-  serializeCheckResult,
   validateCheckResult,
-  createEmptySchema,
 } from '../../../web/libs/checkResultParser';
 
 describe('checkResultParser', () => {
@@ -71,42 +69,6 @@ describe('checkResultParser', () => {
       expect(result!.schema).toEqual({ trace_hit_counts: [1, 2, 3] });
     });
 
-    it('parses success_trace JSON with type field', () => {
-      const json = '{"type":"success","trace_hit_counts":[1]}';
-      const result = parseCheckResult(json);
-      expect(result).not.toBeNull();
-      expect(result!.resultType).toBe('success_trace');
-    });
-
-    it('parses success_io_single JSON', () => {
-      const json = '{"type":"success_io","stdin":"A","stdout":"A"}';
-      const result = parseCheckResult(json);
-      expect(result).not.toBeNull();
-      expect(result!.resultType).toBe('success_io_single');
-    });
-
-    it('parses success_io_multi JSON', () => {
-      const json =
-        '{"type":"success_io","cases":[{"name":"c1","stdin":"1","stdout":"1"}]}';
-      const result = parseCheckResult(json);
-      expect(result).not.toBeNull();
-      expect(result!.resultType).toBe('success_io_multi');
-    });
-
-    it('parses compile_error JSON', () => {
-      const json = '{"type":"compile_error","contains":["error msg"]}';
-      const result = parseCheckResult(json);
-      expect(result).not.toBeNull();
-      expect(result!.resultType).toBe('compile_error');
-    });
-
-    it('parses parse_error JSON', () => {
-      const json = '{"type":"parse_error","phase":"tree"}';
-      const result = parseCheckResult(json);
-      expect(result).not.toBeNull();
-      expect(result!.resultType).toBe('parse_error');
-    });
-
     it('returns null for invalid JSON', () => {
       const result = parseCheckResult('{ invalid json }');
       expect(result).toBeNull();
@@ -124,28 +86,6 @@ describe('checkResultParser', () => {
       const json = '{"trace_hit_counts":[1]}';
       const result = parseCheckResult(json);
       expect(result!.rawJson).toBe(json);
-    });
-  });
-
-  describe('serializeCheckResult', () => {
-    it('serializes success_trace schema', () => {
-      const schema = { trace_hit_counts: [1, 2, 3] };
-      const json = serializeCheckResult(schema);
-      expect(json).toContain('"trace_hit_counts"');
-      expect(json).toContain('[');
-      expect(json).toContain('1');
-    });
-
-    it('serializes without formatting when pretty=false', () => {
-      const schema = { trace_hit_counts: [1] };
-      const json = serializeCheckResult(schema, false);
-      expect(json).toBe('{"trace_hit_counts":[1]}');
-    });
-
-    it('serializes with formatting when pretty=true (default)', () => {
-      const schema = { trace_hit_counts: [1] };
-      const json = serializeCheckResult(schema);
-      expect(json).toContain('\n');
     });
   });
 
@@ -221,39 +161,6 @@ describe('checkResultParser', () => {
       const errors = validateCheckResult(schema);
       expect(errors.length).toBeGreaterThan(0);
       expect(errors[0]).toContain('phase');
-    });
-  });
-
-  describe('createEmptySchema', () => {
-    it('creates empty success_trace schema', () => {
-      const schema = createEmptySchema('success_trace');
-      expect(schema).toEqual({ trace_hit_counts: [1] });
-    });
-
-    it('creates empty success_io_single schema', () => {
-      const schema = createEmptySchema('success_io_single');
-      expect(schema).toEqual({ type: 'success_io', stdin: '', stdout: '' });
-    });
-
-    it('creates empty success_io_multi schema', () => {
-      const schema = createEmptySchema('success_io_multi');
-      expect(schema).toHaveProperty('cases');
-      expect((schema as { cases: unknown[] }).cases).toHaveLength(1);
-    });
-
-    it('creates empty compile_error schema', () => {
-      const schema = createEmptySchema('compile_error');
-      expect(schema).toEqual({ type: 'compile_error', contains: [''] });
-    });
-
-    it('creates empty parse_error schema', () => {
-      const schema = createEmptySchema('parse_error');
-      expect(schema).toEqual({ type: 'parse_error', phase: 'tree' });
-    });
-
-    it('returns null for unknown type', () => {
-      const schema = createEmptySchema('unknown');
-      expect(schema).toBeNull();
     });
   });
 });

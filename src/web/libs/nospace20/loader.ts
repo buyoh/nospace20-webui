@@ -23,7 +23,6 @@ export interface Nospace20ModuleLoader {
   init(): Promise<void>;
   /** @throws {Error} 初期化前に呼んだ場合 */
   get(): Nospace20Module;
-  isInitialized(): boolean;
 }
 
 /**
@@ -61,9 +60,6 @@ export function createNospace20Loader(
         );
       }
       return nospace20Module;
-    },
-    isInitialized(): boolean {
-      return nospace20Module !== null;
     },
   };
 }

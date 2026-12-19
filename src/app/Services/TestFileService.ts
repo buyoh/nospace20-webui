@@ -5,11 +5,9 @@ import {
   unlinkSync,
   mkdirSync,
   readdirSync,
-  statSync,
   renameSync,
   realpathSync,
   Dirent,
-  Stats,
 } from 'fs';
 import { join, resolve, relative, sep, dirname, basename } from 'path';
 import { MAX_TEST_PATH_DEPTH } from '../../interfaces/TestTypes';
@@ -34,14 +32,11 @@ export interface TestFileSystem {
   unlinkSync(path: string): void;
   mkdirSync(path: string, options?: { recursive: boolean }): void;
   readdirSync(path: string, options: { withFileTypes: true }): Dirent[];
-  statSync(path: string): Stats;
   renameSync(from: string, to: string): void;
   /** シンボリックリンクを解決した実パスを返す（存在するパスのみ） */
   realpathSync(path: string): string;
 }
 
-/** テストケースのパスとして許可する深さ（ディレクトリ + ファイル名の要素数） */
-export const MAX_PATH_DEPTH = MAX_TEST_PATH_DEPTH;
 /** パスの 1 要素として許可する最大文字数 */
 const MAX_SEGMENT_LENGTH = 100;
 
@@ -55,7 +50,6 @@ const defaultFileSystem: TestFileSystem = {
   mkdirSync,
   readdirSync: (path: string, options: { withFileTypes: true }) =>
     readdirSync(path, options),
-  statSync,
   renameSync,
   realpathSync: (path: string) => realpathSync(path),
 };
@@ -131,13 +125,10 @@ export class TestFileService {
     this.assertInsideRealRoot(nsPath);
     this.assertInsideRealRoot(checkPath);
 
-    // Update .ns file
     this.writeFileAtomic(nsPath, data.source);
 
-    // Update .check.json file
     if (data.check !== undefined) {
       if (data.check === '') {
-        // Delete check file
         if (this.fs.existsSync(checkPath)) {
           this.fs.unlinkSync(checkPath);
         }
@@ -164,7 +155,6 @@ export class TestFileService {
       throw new TestFileConflictError(`Test file already exists: ${data.path}`);
     }
 
-    // Create parent directory if it doesn't exist
     const parentDir = join(
       absoluteTestDir,
       safePath.split('/').slice(0, -1).join('/')
@@ -175,10 +165,8 @@ export class TestFileService {
       this.fs.mkdirSync(parentDir, { recursive: true });
     }
 
-    // Create .ns file
     this.writeFileAtomic(nsPath, data.source);
 
-    // Create .check.json file if provided
     if (data.check !== undefined && data.check !== '') {
       this.writeFileAtomic(checkPath, data.check);
     }
@@ -191,7 +179,6 @@ export class TestFileService {
     const entries = this.fs.readdirSync(absoluteDir, { withFileTypes: true });
     const nodes: TestTreeNode[] = [];
 
-    // Collect directories and .ns files
     const dirs: Dirent[] = [];
     const nsFiles: { name: string; baseName: string }[] = [];
 
@@ -199,16 +186,14 @@ export class TestFileService {
       if (entry.isDirectory()) {
         dirs.push(entry);
       } else if (entry.name.endsWith('.ns')) {
-        const baseName = entry.name.slice(0, -3); // Remove .ns extension
+        const baseName = entry.name.slice(0, -'.ns'.length);
         nsFiles.push({ name: entry.name, baseName });
       }
     }
 
-    // Sort directories and files
     dirs.sort((a, b) => a.name.localeCompare(b.name));
     nsFiles.sort((a, b) => a.baseName.localeCompare(b.baseName));
 
-    // Add directories
     for (const dir of dirs) {
       const dirRelativePath = relativePath
         ? `${relativePath}/${dir.name}`
@@ -224,7 +209,6 @@ export class TestFileService {
       });
     }
 
-    // Add test files
     for (const { baseName } of nsFiles) {
       const testRelativePath = relativePath
         ? `${relativePath}/${baseName}`
@@ -292,7 +276,6 @@ export class TestFileService {
       );
     }
 
-    // Reject absolute paths
     if (relativePath.startsWith('/') || relativePath.startsWith('\\')) {
       throw new TestPathOutsideError('Absolute paths are not allowed');
     }
@@ -316,17 +299,15 @@ export class TestFileService {
         'Invalid path: contains an empty or invalid segment'
       );
     }
-    if (segments.length > MAX_PATH_DEPTH) {
+    if (segments.length > MAX_TEST_PATH_DEPTH) {
       throw new InvalidTestRequestError(
-        `Invalid path: too many levels (max ${MAX_PATH_DEPTH})`
+        `Invalid path: too many levels (max ${MAX_TEST_PATH_DEPTH})`
       );
     }
 
-    // Resolve and ensure the path is within testDir
     const absoluteTestDir = resolve(this.testDir);
     const absolutePath = resolve(absoluteTestDir, relativePath);
 
-    // Ensure the resolved path starts with testDir
     const relativeToTestDir = relative(absoluteTestDir, absolutePath);
     // `..foo` のような、`..` で始まるだけの正当な名前を拒否しないよう、要素として厳密に判定する
     if (

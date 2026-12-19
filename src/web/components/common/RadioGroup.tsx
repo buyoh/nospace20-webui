@@ -11,15 +11,10 @@ interface RadioOption<T extends string> {
 interface RadioGroupProps<T extends string> {
   /** グループ名（HTML name 属性） */
   name: string;
-  /** 選択肢 */
   options: RadioOption<T>[];
-  /** 現在選択中の値 */
   value: T;
-  /** 選択変更時コールバック */
   onChange: (value: T) => void;
-  /** 無効化 */
   disabled?: boolean;
-  /** 追加クラス */
   className?: string;
 }
 

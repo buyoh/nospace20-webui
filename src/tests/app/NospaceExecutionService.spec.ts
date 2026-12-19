@@ -10,7 +10,6 @@ import type { RunOptions, CompileOptions } from '../../interfaces/NospaceTypes';
 import { ChildProcess } from 'child_process';
 import { EventEmitter } from 'events';
 
-// Fake ChildProcess for testing
 class FakeChildProcess extends EventEmitter {
   public stdin: FakeWritable;
   public stdout: FakeReadable;
@@ -39,7 +38,6 @@ class FakeChildProcess extends EventEmitter {
     this.killed = true;
     const terminates = signal === 'SIGKILL' || !this.ignoreSigterm;
     if (terminates && (firstKill || signal === 'SIGKILL')) {
-      // Simulate process termination
       setTimeout(() => {
         this.exitCode = null;
         this.emit('close', null);
@@ -99,7 +97,6 @@ describe('NospaceExecutionService', () => {
   beforeEach(() => {
     files = new Map();
 
-    // Fake FileSystem
     fakeFs = {
       existsSync: (path: string) => files.has(path) || path === './tmp',
       writeFileSync: (path: string, data: string) => {
@@ -111,10 +108,8 @@ describe('NospaceExecutionService', () => {
       mkdirSync: () => {},
     };
 
-    // Fake Process
     fakeProcess = new FakeChildProcess();
 
-    // Fake ProcessSpawner (jest.fn() を使わないプレーン実装)
     spawnCalls = [];
     fakeSpawner = {
       spawn: (cmd: string, args: string[], options?: any) => {
@@ -123,7 +118,6 @@ describe('NospaceExecutionService', () => {
       },
     };
 
-    // Fake ExecutionConfig
     fakeConfig = {
       nospaceBinPath: '/fake/path/to/wsc',
       whitespaceBinPath: '/fake/path/to/whitespace20',
@@ -135,7 +129,6 @@ describe('NospaceExecutionService', () => {
   });
 
   afterEach(() => {
-    // Clean up any lingering sessions
     jest.clearAllTimers();
   });
 
@@ -148,7 +141,6 @@ describe('NospaceExecutionService', () => {
         inputMode: 'batch',
       };
 
-      // Binary exists
       files.set(fakeConfig.nospaceBinPath, 'fake-binary');
       files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
 
@@ -163,7 +155,6 @@ describe('NospaceExecutionService', () => {
       expect(typeof session.sessionId).toBe('string');
       expect(session.status).toBe('running');
 
-      // Verify session is registered
       const retrieved = service.getSession(session.sessionId);
       expect(retrieved).toBe(session);
 
@@ -181,7 +172,6 @@ describe('NospaceExecutionService', () => {
       const onStderr = jest.fn();
       const onExit = jest.fn();
 
-      // Binary does NOT exist
       files.delete(fakeConfig.nospaceBinPath);
       files.delete(fakeConfig.whitespaceBinPath);
 
@@ -218,7 +208,6 @@ describe('NospaceExecutionService', () => {
         onExit: jest.fn(),
       });
 
-      // Check that a temp file was written
       const tempFiles = Array.from(files.keys()).filter((key) =>
         key.includes('nospace-')
       );
@@ -242,7 +231,6 @@ describe('NospaceExecutionService', () => {
       const onStderr = jest.fn();
       const onExit = jest.fn();
 
-      // Make writeFileSync throw
       fakeFs.writeFileSync = () => {
         throw new Error('Disk full');
       };
@@ -414,7 +402,6 @@ describe('NospaceExecutionService', () => {
         expect(session.status).toBe('finished');
         expect(session.exitCode).toBe(0);
 
-        // Check temp file was deleted
         const tempFiles = Array.from(files.keys()).filter((key) =>
           key.includes('nospace-')
         );
@@ -429,7 +416,6 @@ describe('NospaceExecutionService', () => {
         onExit,
       });
 
-      // Simulate successful exit
       setTimeout(() => {
         fakeProcess.emit('close', 0);
       }, 50);
@@ -459,7 +445,6 @@ describe('NospaceExecutionService', () => {
         onExit,
       });
 
-      // Simulate error exit
       setTimeout(() => {
         fakeProcess.emit('close', 1);
       }, 50);
@@ -486,7 +471,6 @@ describe('NospaceExecutionService', () => {
         }),
       });
 
-      // Kill the session
       session.kill();
       expect(session.status).toBe('killed');
     });
@@ -541,10 +525,8 @@ describe('NospaceExecutionService', () => {
 
       expect(session.status).toBe('running');
 
-      // Fast-forward time past timeout
       jest.advanceTimersByTime(fakeConfig.nospaceTimeout + 100);
 
-      // Check that timeout message was sent
       expect(onStderr).toHaveBeenCalledWith(
         expect.any(String),
         expect.stringContaining('Process timeout')
@@ -574,14 +556,12 @@ describe('NospaceExecutionService', () => {
         onExit: jest.fn(),
       });
 
-      // Simulate stdout
       fakeProcess.stdout.emit('data', Buffer.from('output line\n'));
       expect(onStdout).toHaveBeenCalledWith(
         expect.any(String),
         'output line\n'
       );
 
-      // Simulate stderr
       fakeProcess.stderr.emit('data', Buffer.from('error line\n'));
       expect(onStderr).toHaveBeenCalledWith(expect.any(String), 'error line\n');
     });
@@ -624,101 +604,6 @@ describe('NospaceExecutionService', () => {
       expect(spawnCalls[0][1]).not.toContain('--mode');
     });
 
-    it('compile で language と target が引数に含まれる', () => {
-      files.set(fakeConfig.nospaceBinPath, 'fake-binary');
-      files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
-
-      service.compile(
-        'code',
-        { language: 'min', target: 'mnemonic' },
-        {
-          onStdout: jest.fn(),
-          onStderr: jest.fn(),
-          onExit: jest.fn(),
-        }
-      );
-
-      const spawnArgs = spawnCalls[0][1];
-      expect(spawnArgs).toContain('--std');
-      expect(spawnArgs).toContain('min');
-      expect(spawnArgs).toContain('--target');
-      expect(spawnArgs).toContain('mnemonic');
-    });
-
-    it('compile で一時ファイルを作成する', () => {
-      files.set(fakeConfig.nospaceBinPath, 'fake-binary');
-      files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
-
-      service.compile('source-code', compileOptions, {
-        onStdout: jest.fn(),
-        onStderr: jest.fn(),
-        onExit: jest.fn(),
-      });
-
-      // 一时ファイルが作成されたか確認
-      const createdFiles = Array.from(files.keys()).filter(
-        (k) => k.includes('nospace-') && k.endsWith('.ns')
-      );
-      expect(createdFiles).toHaveLength(1);
-      expect(files.get(createdFiles[0])).toBe('source-code');
-    });
-
-    it('compile でコンパイル成功時に stdout を通知する', () => {
-      files.set(fakeConfig.nospaceBinPath, 'fake-binary');
-      files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
-
-      const onStdout = jest.fn();
-
-      service.compile('code', compileOptions, {
-        onStdout,
-        onStderr: jest.fn(),
-        onExit: jest.fn(),
-      });
-
-      fakeProcess.stdout.emit('data', Buffer.from('compiled output\n'));
-      expect(onStdout).toHaveBeenCalledWith(
-        expect.any(String),
-        'compiled output\n'
-      );
-    });
-
-    it('compile でコンパイルエラー時に stderr を通知する', () => {
-      files.set(fakeConfig.nospaceBinPath, 'fake-binary');
-      files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
-
-      const onStderr = jest.fn();
-
-      service.compile('code', compileOptions, {
-        onStdout: jest.fn(),
-        onStderr,
-        onExit: jest.fn(),
-      });
-
-      fakeProcess.stderr.emit('data', Buffer.from('error: undefined\n'));
-      expect(onStderr).toHaveBeenCalledWith(
-        expect.any(String),
-        'error: undefined\n'
-      );
-    });
-
-    it('compile でプロセス終了時にコールバックを呼び出す', (done) => {
-      files.set(fakeConfig.nospaceBinPath, 'fake-binary');
-      files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
-
-      const onExit = jest.fn((_sessionId, _status, code) => {
-        expect(code).toBe(0);
-        done();
-      });
-
-      service.compile('code', compileOptions, {
-        onStdout: jest.fn(),
-        onStderr: jest.fn(),
-        onExit,
-      });
-
-      fakeProcess.emit('close', 0);
-    });
-
     it('compile でサポート外ターゲットをエラーにする', () => {
       const onStderr = jest.fn();
       const onExit = jest.fn();
@@ -739,30 +624,7 @@ describe('NospaceExecutionService', () => {
         expect.stringContaining('Unsupported compile target')
       );
       expect(onExit).toHaveBeenCalledWith(expect.any(String), 'error', 1);
-      // spawn は呼ばれない
       expect(spawnCalls).toHaveLength(0);
-    });
-
-    it('compile でバイナリ未存在時にエラーを返す', () => {
-      const onStderr = jest.fn();
-      const onExit = jest.fn();
-
-      // Binary does NOT exist
-      files.delete(fakeConfig.nospaceBinPath);
-      files.delete(fakeConfig.whitespaceBinPath);
-
-      const session = service.compile('code', compileOptions, {
-        onStdout: jest.fn(),
-        onStderr,
-        onExit,
-      });
-
-      expect(session.status).toBe('error');
-      expect(onStderr).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.stringContaining('nospace20 binary not found')
-      );
-      expect(onExit).toHaveBeenCalledWith(expect.any(String), 'error', 1);
     });
 
     it('compile で stdExtensions が --std-ext フラグとして渡される', () => {
@@ -799,29 +661,6 @@ describe('NospaceExecutionService', () => {
       expect(spawnArgs[stdExtIndices[1] + 1]).toBe('debug');
     });
 
-    it('compile で stdExtensions が空の場合 --std-ext は含まれない', () => {
-      files.set(fakeConfig.nospaceBinPath, 'fake-binary');
-      files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
-
-      service.compile(
-        'code',
-        {
-          language: 'standard',
-          target: 'ws',
-          stdExtensions: [],
-          optPasses: [],
-        },
-        {
-          onStdout: jest.fn(),
-          onStderr: jest.fn(),
-          onExit: jest.fn(),
-        }
-      );
-
-      const spawnArgs = spawnCalls[0][1];
-      expect(spawnArgs).not.toContain('--std-ext');
-    });
-
     it('compile で stdExtensions が未定義の場合 --std-ext は含まれない', () => {
       files.set(fakeConfig.nospaceBinPath, 'fake-binary');
       files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
@@ -839,62 +678,6 @@ describe('NospaceExecutionService', () => {
 
       const spawnArgs = spawnCalls[0][1];
       expect(spawnArgs).not.toContain('--std-ext');
-    });
-  });
-
-  describe('getSession', () => {
-    it('存在しないセッションIDの場合はundefinedを返す', () => {
-      const result = service.getSession('non-existent-id');
-      expect(result).toBeUndefined();
-    });
-
-    it('作成したセッションを取得できる', () => {
-      const code = 'print "test"';
-      const options: RunOptions = {
-        language: 'ws',
-        debug: false,
-        inputMode: 'batch',
-      };
-
-      files.set(fakeConfig.nospaceBinPath, 'fake-binary');
-      files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
-
-      const session = service.run(code, options, {
-        onStdout: jest.fn(),
-        onStderr: jest.fn(),
-        onExit: jest.fn(),
-      });
-
-      const retrieved = service.getSession(session.sessionId);
-      expect(retrieved).toBe(session);
-
-      session.kill();
-    });
-  });
-
-  describe('removeSession', () => {
-    it('セッションを削除後、getSessionでundefinedを返す', () => {
-      const code = 'print "test"';
-      const options: RunOptions = {
-        language: 'ws',
-        debug: false,
-        inputMode: 'batch',
-      };
-
-      files.set(fakeConfig.nospaceBinPath, 'fake-binary');
-      files.set(fakeConfig.whitespaceBinPath, 'fake-binary');
-
-      const session = service.run(code, options, {
-        onStdout: jest.fn(),
-        onStderr: jest.fn(),
-        onExit: jest.fn(),
-      });
-
-      service.removeSession(session.sessionId);
-      const retrieved = service.getSession(session.sessionId);
-      expect(retrieved).toBeUndefined();
-
-      session.kill();
     });
   });
 

@@ -1,14 +1,4 @@
-import {
-  CLI_COMPILE_TARGETS,
-  type CompileOptions,
-  type CompileTarget,
-  type RunOptions,
-} from '../../interfaces/NospaceTypes';
-
-/** CLI（nospace20）がコンパイルターゲットとして受け付けるか */
-export function isCliCompileTarget(target: CompileTarget): boolean {
-  return CLI_COMPILE_TARGETS.includes(target);
-}
+import type { CompileOptions, RunOptions } from '../../interfaces/NospaceTypes';
 
 /** whitespace20 の実行用の引数（ソースファイルのパスは含まない） */
 export function buildRunArgs(options: RunOptions): string[] {

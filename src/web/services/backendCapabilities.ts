@@ -12,15 +12,12 @@ import type { Flavor } from '../stores/flavorAtom';
 
 /** backend が対応する機能 */
 export interface ExecutionBackendCapabilities {
-  /** 対話的な標準入力に対応する */
   supportsInteractiveStdin: boolean;
-  /** コンパイルに対応する */
   supportsCompile: boolean;
   /** 実行時の言語サブセットの選択に対応する */
   supportsLanguageSubsetForRun: boolean;
   /** stepBudget / maxTotalSteps による実行制限に対応する */
   supportsStepLimits: boolean;
-  /** サーバとの接続を必要とする */
   requiresServer: boolean;
 }
 

@@ -12,10 +12,9 @@ import { Checkbox } from '../common/Checkbox';
 import './styles/CompileOptions.scss';
 
 /** CompileOptions の Props */
-export interface CompileOptionsProps {
+interface CompileOptionsProps {
   /** 現在の設定値（atom の値。選択肢にない値を含みうる） */
   options: CompileOptionsValue;
-  /** 設定値の変更を通知する */
   onChange: (next: CompileOptionsValue) => void;
   /** 表示する選択肢（現在の backend が受け付ける値） */
   choices: CompileOptionChoices;
@@ -62,7 +61,6 @@ export const CompileOptions: React.FC<CompileOptionsProps> = ({
   // 実効値を基にすると、操作のたびに選択肢にない値（websocket での optPasses など）が保存時に消える
   const resolved = resolveCompileOptions(options, choices);
 
-  /** チェックボックスの ON/OFF で stdExtensions 配列を更新するハンドラ */
   const handleStdExtensionChange = (ext: string, checked: boolean) => {
     const next = checked
       ? [...options.stdExtensions, ext]
@@ -70,7 +68,6 @@ export const CompileOptions: React.FC<CompileOptionsProps> = ({
     setOptions({ ...options, stdExtensions: next });
   };
 
-  /** チェックボックスの ON/OFF で optPasses 配列を更新するハンドラ */
   const handleOptPassChange = (pass: string, checked: boolean) => {
     const current = options.optPasses ?? [];
     const next = checked

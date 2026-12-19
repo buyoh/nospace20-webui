@@ -16,7 +16,7 @@ export const MAX_MAX_TOTAL_STEPS = 10_000_000_000;
  * Stop も効かず、0 では step(0) を永久に繰り返して CPU を消費し続けていた。
  * 解決策として、実行開始時（backend）に必ず許容範囲へ収める。
  */
-export function clampNumber(
+function clampNumber(
   value: unknown,
   min: number,
   max: number,

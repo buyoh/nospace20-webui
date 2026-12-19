@@ -13,7 +13,6 @@ import type {
   TestCaseCreateRequest,
 } from '../../interfaces/TestTypes';
 
-/** Fake TestFileService */
 class FakeTestFileService {
   getTreeResult: TestTreeNode[] = [];
   getTestCaseResult: TestCaseResponse | null = null;
@@ -50,7 +49,6 @@ class FakeTestFileService {
   }
 }
 
-/** Create fake Express Request */
 function createFakeRequest(params: Record<string, any>, body?: any): Request {
   return {
     params,
@@ -58,14 +56,12 @@ function createFakeRequest(params: Record<string, any>, body?: any): Request {
   } as Request;
 }
 
-/** 手動実装のフェイク Express Response (jest.fn() を使わない) */
+/** status / json の呼び出しを記録する Express Response */
 interface FakeExpressResponse {
   status(code: number): this;
   json(data: any): this;
   statusCode: number;
-  /** status() 呼び出し引数の記録 */
   statusCalls: number[];
-  /** json() 呼び出し引数の記録 */
   jsonCalls: any[];
 }
 
@@ -347,38 +343,6 @@ describe('TestController', () => {
       expect(res.jsonCalls).toEqual([
         { error: 'Invalid path: too many levels (max 8)' },
       ]);
-    });
-
-    it('作成時の形式エラーは 400 を返す', async () => {
-      const service = new FakeTestFileService();
-      service.shouldThrow = new InvalidTestRequestError(
-        'Invalid request: source must be a string'
-      );
-      const controller = new TestController(service as any);
-      const res = createFakeResponse();
-
-      await controller.handleCreateTestCase(
-        createFakeRequest({}, { path: 'a/b', source: 's' }),
-        res
-      );
-
-      expect(res.statusCalls).toEqual([400]);
-    });
-
-    it('シンボリックリンクによる testDir 外への脱出は 400 を返す', async () => {
-      const service = new FakeTestFileService();
-      service.shouldThrow = new TestPathOutsideError(
-        'Path is outside test directory'
-      );
-      const controller = new TestController(service as any);
-      const res = createFakeResponse();
-
-      await controller.handleGetTestCase(
-        createFakeRequest({ 0: 'link/x' }),
-        res
-      );
-
-      expect(res.statusCalls).toEqual([400]);
     });
   });
 

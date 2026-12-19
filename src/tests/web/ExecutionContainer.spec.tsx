@@ -1,8 +1,7 @@
-// ExecutionContainer（シェル）: タブの構成・切替・リダイレクトと、タブをまたぐ Compile/Run の自動実行を検証する。
-// 各タブの中身は RunTabContainer.spec.tsx / CompileTabContainer.spec.tsx で検証する
+// ExecutionContainer（シェル）: タブの構成・リダイレクトと、タブをまたぐ Compile/Run の自動実行を検証する
 
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, fireEvent, act } from '@testing-library/react';
 import { Provider, createStore } from 'jotai';
 import '@testing-library/jest-dom';
 import { flavorAtom } from '../../web/stores/flavorAtom';
@@ -16,15 +15,14 @@ import type {
 } from '../../interfaces/NospaceTypes';
 import type { Flavor } from '../../web/stores/flavorAtom';
 
-// タブの中身は components prop 経由で注入するフェイク実装（jest.mock() 不要）
+import { ExecutionContainer } from '../../web/containers/ExecutionContainer';
+
+// タブの中身のフェイク
 const fakeComponents = {
   TestEditorContainer: () => <div data-testid="mock-test-editor" />,
   CompileTabContainer: () => <div data-testid="mock-compile-tab" />,
   RunTabContainer: () => <div data-testid="mock-run-tab" />,
 };
-
-// ExecutionContainer を import する
-import { ExecutionContainer } from '../../web/containers/ExecutionContainer';
 
 /** テスト用の最小限 Fake ExecutionBackend */
 class FakeExecutionBackend implements ExecutionBackend {
@@ -148,112 +146,18 @@ function renderWithStore(store: ReturnType<typeof createStore>) {
 }
 
 describe('ExecutionContainer', () => {
-  describe('タブ構成', () => {
-    it('WASM flavor で Compile / Run タブが表示される', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      const { container } = await act(async () => renderWithStore(store));
+  it.each([
+    ['wasm', ['Compile', 'Run', 'Sample']],
+    ['websocket', ['Compile', 'Run', 'Test Editor', 'Sample']],
+  ] as const)('%s flavor のタブ構成', async (flavor, labels) => {
+    const store = createStore();
+    store.set(flavorAtom, flavor);
+    const { container } = await act(async () => renderWithStore(store));
 
-      const tabButtons = container.querySelectorAll('.mode-tab');
-      const tabLabels = Array.from(tabButtons).map((btn) => btn.textContent);
-      expect(tabLabels).toContain('Compile');
-      expect(tabLabels).toContain('Run');
-    });
-
-    it.each(['wasm', 'websocket'] as const)(
-      '%s flavor で Run(Direct) タブが表示されない（直接実行型インタプリタは廃止）',
-      async (flavor) => {
-        const store = createStore();
-        store.set(flavorAtom, flavor);
-        const { container } = await act(async () => renderWithStore(store));
-
-        const tabButtons = container.querySelectorAll('.mode-tab');
-        const tabLabels = Array.from(tabButtons).map((btn) => btn.textContent);
-        expect(tabLabels).not.toContain('Run(Direct)');
-      }
+    const tabLabels = Array.from(container.querySelectorAll('.mode-tab')).map(
+      (btn) => btn.textContent
     );
-
-    it('WASM flavor で Test Editor タブが表示されない', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      const { container } = await act(async () => renderWithStore(store));
-
-      const tabButtons = container.querySelectorAll('.mode-tab');
-      const tabLabels = Array.from(tabButtons).map((btn) => btn.textContent);
-      expect(tabLabels).not.toContain('Test Editor');
-    });
-
-    it('WebSocket flavor で全タブが表示される', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'websocket');
-      const { container } = await act(async () => renderWithStore(store));
-
-      const tabButtons = container.querySelectorAll('.mode-tab');
-      const tabLabels = Array.from(tabButtons).map((btn) => btn.textContent);
-      expect(tabLabels).toContain('Compile');
-      expect(tabLabels).toContain('Run');
-      expect(tabLabels).toContain('Test Editor');
-    });
-  });
-
-  describe('タブの中身', () => {
-    it.each([
-      ['compile', 'mock-compile-tab'],
-      ['run', 'mock-run-tab'],
-    ] as const)(
-      '%s タブでは対応するタブのコンテナを表示する',
-      async (mode, id) => {
-        const store = createStore();
-        store.set(flavorAtom, 'wasm');
-        store.set(operationModeAtom, mode);
-        await act(async () => renderWithStore(store));
-
-        expect(screen.getByTestId(id)).toBeInTheDocument();
-      }
-    );
-  });
-
-  describe('タブクリックによるモード切り替え', () => {
-    it('Run タブをクリックすると operationMode が "run" になる', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      store.set(operationModeAtom, 'compile');
-      await act(async () => {
-        renderWithStore(store);
-      });
-
-      const tabButtons = screen.getAllByRole('button');
-      const runTabButton = tabButtons.find(
-        (btn) => btn.textContent === 'Run' && btn.classList.contains('mode-tab')
-      );
-      expect(runTabButton).toBeTruthy();
-      await act(async () => {
-        fireEvent.click(runTabButton!);
-      });
-
-      expect(store.get(operationModeAtom)).toBe('run');
-    });
-
-    it('Compile タブをクリックすると operationMode が "compile" になる', async () => {
-      const store = createStore();
-      store.set(flavorAtom, 'wasm');
-      store.set(operationModeAtom, 'run');
-      await act(async () => {
-        renderWithStore(store);
-      });
-
-      const tabButtons = screen.getAllByRole('button');
-      const compileTabButton = tabButtons.find(
-        (btn) =>
-          btn.textContent === 'Compile' && btn.classList.contains('mode-tab')
-      );
-      expect(compileTabButton).toBeTruthy();
-      await act(async () => {
-        fireEvent.click(compileTabButton!);
-      });
-
-      expect(store.get(operationModeAtom)).toBe('compile');
-    });
+    expect(tabLabels).toEqual(labels);
   });
 
   describe('WASM flavor のリダイレクト', () => {

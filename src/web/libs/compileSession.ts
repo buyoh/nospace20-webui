@@ -16,7 +16,6 @@ export type CompileResult = 'success' | 'error';
 export class CompileSessionTracker {
   private active: { target: CompileTarget; hadError: boolean } | null = null;
 
-  /** コンパイルを開始する */
   begin(target: CompileTarget): void {
     this.active = { target, hadError: false };
   }

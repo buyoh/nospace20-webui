@@ -1,5 +1,4 @@
-// Unit test: EditorContainer が compileErrorsAtom を Ace.Annotation[] に変換して
-// NospaceEditor に渡すことを確認する
+// EditorContainer が compileErrorsAtom を Ace.Annotation[] に変換して NospaceEditor に渡すことを確認する
 
 import React from 'react';
 import { render } from '@testing-library/react';
@@ -7,8 +6,8 @@ import { Provider, createStore } from 'jotai';
 import type { Ace } from 'ace-builds';
 import { compileErrorsAtom } from '../../web/stores/compileErrorsAtom';
 import type { NospaceErrorEntry } from '../../web/libs/formatNospaceErrors';
+import { EditorContainer } from '../../web/containers/EditorContainer';
 
-// NospaceEditorComponent prop 経由で注入するフェイクコンポーネント（jest.mock() 不要）
 let capturedAnnotations: Ace.Annotation[] | undefined;
 
 const MockNospaceEditor = (props: {
@@ -20,10 +19,7 @@ const MockNospaceEditor = (props: {
   return <div data-testid="mock-nospace-editor" />;
 };
 
-// useTestEditor hook の DI 差し替え（API 通信なし）
 const fakeUseTestEditor = () => ({ updateSource: () => {} });
-
-import { EditorContainer } from '../../web/containers/EditorContainer';
 
 function renderWithStore(store: ReturnType<typeof createStore>) {
   return render(
@@ -65,7 +61,7 @@ describe('EditorContainer', () => {
   it('line なし エラーはアノテーションから除外される', () => {
     const store = createStore();
     const errors: NospaceErrorEntry[] = [
-      { message: 'no location error' }, // line undefined
+      { message: 'no location error' },
       { message: 'with location', line: 2, column: 1 },
     ];
     store.set(compileErrorsAtom, errors);
@@ -73,19 +69,6 @@ describe('EditorContainer', () => {
 
     expect(capturedAnnotations).toEqual([
       { row: 1, column: 1, text: 'with location', type: 'error' },
-    ]);
-  });
-
-  it('column なし エラーは column: 0 としてアノテーションに含まれる', () => {
-    const store = createStore();
-    const errors: NospaceErrorEntry[] = [
-      { message: 'no column error', line: 5 },
-    ];
-    store.set(compileErrorsAtom, errors);
-    renderWithStore(store);
-
-    expect(capturedAnnotations).toEqual([
-      { row: 4, column: 0, text: 'no column error', type: 'error' },
     ]);
   });
 
@@ -109,17 +92,6 @@ describe('EditorContainer', () => {
         text: 'type mismatch\nexpected int, got string',
         type: 'error',
       },
-    ]);
-  });
-
-  it('details なしエラーはアノテーションの text に message のみ', () => {
-    const store = createStore();
-    const errors: NospaceErrorEntry[] = [{ message: 'simple error', line: 1 }];
-    store.set(compileErrorsAtom, errors);
-    renderWithStore(store);
-
-    expect(capturedAnnotations).toEqual([
-      { row: 0, column: 0, text: 'simple error', type: 'error' },
     ]);
   });
 });

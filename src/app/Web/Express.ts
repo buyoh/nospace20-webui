@@ -1,9 +1,7 @@
 import Http from 'http';
-import Https from 'https';
 import Express from 'express';
 import { bindViteDevToExpress } from './ExpressViteDev';
 import { bindSocketIOToExpress } from './ExpressSocketIO';
-import { bindStaticFileToExpress } from './ExpressStatic';
 import { bindTestRoutes } from '../Routes/TestRoutes';
 import { NospaceExecutionService } from '../Services/NospaceExecutionService';
 import type { AppConfig } from '../Config';
@@ -19,12 +17,10 @@ export interface RunningServer {
  * ポートが使用中などで listen に失敗した場合は reject する。
  */
 export async function setupExpressServer(
-  config: AppConfig,
-  sslConfig: null | object = null
+  config: AppConfig
 ): Promise<RunningServer> {
   const appExpress = Express();
 
-  // Enable JSON body parsing
   appExpress.use(Express.json());
 
   // テスト管理 API。ディレクトリが空文字の場合は無効
@@ -34,21 +30,19 @@ export async function setupExpressServer(
 
   if (config.frontend === 'vite') {
     // Vite の開発サーバは開発専用。本番設定で公開状態のまま起動してしまうのを防ぐ
-    if (!config.develop) {
+    if (config.production) {
       throw new Error(
         "FRONTEND=vite is only available in development (NODE_ENV must not be 'production')"
       );
     }
     await bindViteDevToExpress(appExpress);
   } else {
-    await bindStaticFileToExpress(appExpress);
+    appExpress.use(Express.static('dist'));
   }
 
-  const httpServer = sslConfig
-    ? Https.createServer(sslConfig, appExpress)
-    : Http.createServer(appExpress);
+  const httpServer = Http.createServer(appExpress);
   const executionService = new NospaceExecutionService(config);
-  const io = await bindSocketIOToExpress(httpServer, executionService);
+  const io = bindSocketIOToExpress(httpServer, executionService);
 
   // BUG FIX: listen の 'error'（EADDRINUSE など）が未処理で、起動失敗の原因が分かりにくかった。
   // 解決策として listen の失敗を reject に変換し、エントリポイントで報告して終了する。

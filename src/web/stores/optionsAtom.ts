@@ -1,5 +1,9 @@
 import { atom } from 'jotai';
-import { DEFAULT_MAX_MEMORY_CELLS } from '../libs/executionLimits';
+import {
+  DEFAULT_MAX_MEMORY_CELLS,
+  DEFAULT_MAX_TOTAL_STEPS,
+  DEFAULT_STEP_BUDGET,
+} from '../libs/executionLimits';
 import type {
   CompileOptions,
   ExecutionOptions,
@@ -20,7 +24,7 @@ export const executionOptionsAtom = atom<ExecutionOptions>({
   randomizeHeap: false,
   maxMemoryCells: DEFAULT_MAX_MEMORY_CELLS,
   inputMode: 'batch',
-  stepBudget: 10000,
-  maxTotalSteps: 100_000_000,
+  stepBudget: DEFAULT_STEP_BUDGET,
+  maxTotalSteps: DEFAULT_MAX_TOTAL_STEPS,
   optPasses: [],
 });

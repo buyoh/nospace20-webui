@@ -66,7 +66,6 @@ export const InputPanel: React.FC<InputPanelProps> = ({
     );
   }
 
-  // Batch mode
   return (
     <div className="input-panel">
       <h3>Batch Input</h3>

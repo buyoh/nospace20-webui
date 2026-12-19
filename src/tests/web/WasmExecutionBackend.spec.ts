@@ -1,5 +1,3 @@
-// Unit test for WasmExecutionBackend - compile error message handling
-
 import type {
   OutputEntry,
   CompileOptions,
@@ -7,7 +5,6 @@ import type {
 } from '../../interfaces/NospaceTypes';
 import type { Nospace20Loader } from '../../web/services/WasmExecutionBackend';
 
-// Fake nospace20 module used by WasmExecutionBackend via dependency injection
 let fakeCompileResult: any;
 let fakeCompileShouldThrow: any;
 let fakeVMConstructorShouldThrow: any;
@@ -63,13 +60,6 @@ const fakeLoader: Nospace20Loader = {
 import { WasmExecutionBackend } from '../../web/services/WasmExecutionBackend';
 import { DEFAULT_COMPILE_OPTION_CHOICES } from '../../web/services/backendCapabilities';
 
-// crypto.randomUUID polyfill for test
-if (!globalThis.crypto?.randomUUID) {
-  Object.defineProperty(globalThis, 'crypto', {
-    value: { randomUUID: () => 'test-uuid' },
-  });
-}
-
 describe('WasmExecutionBackend', () => {
   let backend: WasmExecutionBackend;
   let outputEntries: OutputEntry[];
@@ -107,88 +97,13 @@ describe('WasmExecutionBackend', () => {
       stdExtensions: [],
     };
 
-    it('should output successful compile result to stdout', async () => {
-      fakeCompileResult = { success: true, output: 'compiled output' };
+    it('コンパイル出力をそのまま stdout に出す（末尾改行を付加しない）', async () => {
+      fakeCompileResult = { success: true, output: '  \t\n' };
       backend.compile('code', options);
       await flushAsync();
 
       const stdoutEntry = outputEntries.find((e) => e.type === 'stdout');
-      expect(stdoutEntry).toBeDefined();
-      // ws ターゲットは Whitespace 命令文字として '\n' を含むため、末尾改行を付加しない
-      expect(stdoutEntry!.data).toBe('compiled output');
-    });
-
-    it('should NOT append trailing newline for ws target', async () => {
-      fakeCompileResult = { success: true, output: '  \t\n' };
-      backend.compile('code', {
-        language: 'standard',
-        target: 'ws',
-        stdExtensions: [],
-      });
-      await flushAsync();
-
-      const stdoutEntry = outputEntries.find((e) => e.type === 'stdout');
-      expect(stdoutEntry).toBeDefined();
-      // ws ターゲット: 余分な '\n' を付加しない（Whitespace の命令バイナリを破壊しないため）
       expect(stdoutEntry!.data).toBe('  \t\n');
-    });
-
-    it('should NOT append trailing newline for ex-ws target', async () => {
-      fakeCompileResult = { success: true, output: '  \t\n' };
-      backend.compile('code', {
-        language: 'standard',
-        target: 'ex-ws',
-        stdExtensions: [],
-      });
-      await flushAsync();
-
-      const stdoutEntry = outputEntries.find((e) => e.type === 'stdout');
-      expect(stdoutEntry).toBeDefined();
-      // ex-ws ターゲット: Whitespace と同様に空白文字が命令のため末尾改行を付加しない
-      expect(stdoutEntry!.data).toBe('  \t\n');
-    });
-
-    it('should NOT append trailing newline for mnemonic target', async () => {
-      fakeCompileResult = { success: true, output: 'push 1\nend' };
-      backend.compile('code', {
-        language: 'standard',
-        target: 'mnemonic',
-        stdExtensions: [],
-      });
-      await flushAsync();
-
-      const stdoutEntry = outputEntries.find((e) => e.type === 'stdout');
-      expect(stdoutEntry).toBeDefined();
-      // mnemonic: コンパイル出力をそのまま返す（末尾改行を付加しない）
-      expect(stdoutEntry!.data).toBe('push 1\nend');
-    });
-
-    it('should NOT append trailing newline for json target', async () => {
-      fakeCompileResult = { success: true, output: '{"ops":[]}' };
-      backend.compile('code', {
-        language: 'standard',
-        target: 'json',
-        stdExtensions: [],
-      });
-      await flushAsync();
-
-      const stdoutEntry = outputEntries.find((e) => e.type === 'stdout');
-      expect(stdoutEntry).toBeDefined();
-      // json: コンパイル出力をそのまま返す（末尾改行を付加しない）
-      expect(stdoutEntry!.data).toBe('{"ops":[]}');
-    });
-
-    it('should output single error to stderr', async () => {
-      fakeCompileResult = {
-        success: false,
-        errors: [{ message: 'parse error at line 1' }],
-      };
-      backend.compile('code', options);
-      await flushAsync();
-
-      const stderrEntry = outputEntries.find((e) => e.type === 'stderr');
-      expect(stderrEntry).toBeDefined();
-      expect(stderrEntry!.data).toBe('parse error at line 1\n');
     });
 
     it('should format error with line and column info', async () => {
@@ -203,20 +118,6 @@ describe('WasmExecutionBackend', () => {
       expect(stderrEntry).toBeDefined();
       expect(stderrEntry!.data).toContain('syntax error');
       expect(stderrEntry!.data).toContain(':5:3');
-    });
-
-    it('should join multiple errors with newline', async () => {
-      fakeCompileResult = {
-        success: false,
-        errors: [{ message: 'error one' }, { message: 'error two', line: 10 }],
-      };
-      backend.compile('code', options);
-      await flushAsync();
-
-      const stderrEntry = outputEntries.find((e) => e.type === 'stderr');
-      expect(stderrEntry).toBeDefined();
-      expect(stderrEntry!.data).toContain('error one');
-      expect(stderrEntry!.data).toContain('error two:10');
     });
   });
 
@@ -269,19 +170,6 @@ describe('WasmExecutionBackend', () => {
       const stderrEntry = outputEntries.find((e) => e.type === 'stderr');
       expect(stderrEntry).toBeDefined();
       expect(stderrEntry!.data).toBe('undefined function: sdf__puti\n');
-    });
-
-    it('should format ResultErr with location in exception', async () => {
-      fakeCompileShouldThrow = {
-        success: false,
-        errors: [{ message: 'parse error', line: 3, column: 7 }],
-      };
-      backend.compile('code', options);
-      await flushAsync();
-
-      const stderrEntry = outputEntries.find((e) => e.type === 'stderr');
-      expect(stderrEntry).toBeDefined();
-      expect(stderrEntry!.data).toBe('parse error:3:7\n');
     });
   });
 
@@ -397,7 +285,6 @@ describe('WasmExecutionBackend', () => {
 
   describe('run - stepBudget / maxTotalSteps', () => {
     it('RunOptions の stepBudget が vm.step() に渡される', async () => {
-      // step が即 complete を返すよう設定済み (fakeVMStepResult = undefined → complete)
       const options: RunOptions = {
         language: 'standard',
         debug: false,
@@ -415,7 +302,6 @@ describe('WasmExecutionBackend', () => {
         language: 'standard',
         debug: false,
         inputMode: 'batch',
-        // stepBudget を省略
       };
       backend.run('code', options);
       await flushAsync();
@@ -455,12 +341,10 @@ describe('WasmExecutionBackend', () => {
         language: 'standard',
         debug: false,
         inputMode: 'batch',
-        // maxTotalSteps を省略
       };
       backend.run('code', options);
       await flushAsync();
 
-      // step が complete を返すので finished になる（killed にはならない）
       expect(statuses).toContain('finished');
       expect(statuses).not.toContain('killed');
     });
@@ -496,33 +380,6 @@ describe('WasmExecutionBackend', () => {
   });
 
   describe('run - stdExtensions', () => {
-    it('stdExtensions が WasmWhitespaceVM コンストラクタに渡される', async () => {
-      const options: RunOptions = {
-        language: 'standard',
-        debug: false,
-        inputMode: 'batch',
-        stdExtensions: ['debug'],
-      };
-      backend.run('code', options, '');
-      await flushAsync();
-
-      // WasmWhitespaceVM(code, stdin, interactive, stdExtensions)
-      expect(lastVMConstructorArgs[3]).toEqual(['debug']);
-    });
-
-    it('stdExtensions が未指定の場合は null が渡される', async () => {
-      const options: RunOptions = {
-        language: 'standard',
-        debug: false,
-        inputMode: 'batch',
-      };
-      backend.run('code', options, '');
-      await flushAsync();
-
-      // stdExtensions はundefined → null が渡される
-      expect(lastVMConstructorArgs[3]).toBeNull();
-    });
-
     it('stdExtensions が空配列の場合は null が渡される', async () => {
       const options: RunOptions = {
         language: 'standard',

@@ -4,15 +4,12 @@ import './styles/SampleList.scss';
 
 /** SampleList の Props */
 interface SampleListProps {
-  /** 表示するサンプル一覧 */
   samples: EditorSample[];
   /** サンプルを選択してエディタへロードするコールバック */
   onLoad: (code: string) => void;
 }
 
-/**
- * サンプルプログラムの一覧を表示し、選択するとエディタへロードするコンポーネント。
- */
+/** サンプルプログラムの一覧。選択するとエディタへロードする */
 export const SampleList: React.FC<SampleListProps> = ({ samples, onLoad }) => {
   return (
     <div>

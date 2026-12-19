@@ -26,7 +26,6 @@ interface ExecutionContainerProps {
   backendFactory?: BackendFactory;
   /**
    * テスト・DI 用: タブの中身の差し替え。
-   * 省略時は各コンポーネントのデフォルト実装を使用する。
    * タブ内の子コンポーネントは、各タブのコンテナの components prop で差し替える。
    */
   components?: {
@@ -98,7 +97,6 @@ export const ExecutionContainer: React.FC<ExecutionContainerProps> = ({
     }
   }, [isWasm, operationMode]);
 
-  /** サンプルをロードしてコンパイルタブへ切り替える */
   const handleLoadSample = (code: string) => {
     setSourceCode(code);
     setOperationMode('compile');

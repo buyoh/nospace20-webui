@@ -19,10 +19,9 @@ import {
 } from './nospace20NodeLoader';
 import {
   formatErrorEntries,
-  tryFormatNospaceErrorJson,
+  tryParseNospaceErrors,
 } from '../../../web/libs/formatNospaceErrors';
 
-// テスト用 nospace ソースコード
 const HELLO_WORLD_SRC = `func: __main() {
   __putc('H');
   __putc('i');
@@ -68,10 +67,6 @@ function runUntilComplete(vm: InstanceType<typeof WasmWhitespaceVM>) {
   }
 }
 
-// ----------------------------------------------------------------------------
-// getOptions
-// ----------------------------------------------------------------------------
-
 describe('getOptions', () => {
   it('コンパイルターゲット一覧を返す', () => {
     const opts = getOptions();
@@ -84,10 +79,6 @@ describe('getOptions', () => {
     expect(opts.optPasses).toContain('all');
   });
 });
-
-// ----------------------------------------------------------------------------
-// parse
-// ----------------------------------------------------------------------------
 
 describe('parse', () => {
   it('有効な nospace コードのパースが成功する', () => {
@@ -109,10 +100,6 @@ describe('parse', () => {
     expect(result.success).toBe(true);
   });
 });
-
-// ----------------------------------------------------------------------------
-// compile
-// ----------------------------------------------------------------------------
 
 describe('compile', () => {
   it('ws ターゲットでコンパイルが成功し whitespace コードを返す', () => {
@@ -148,10 +135,6 @@ describe('compile', () => {
   });
 });
 
-// ----------------------------------------------------------------------------
-// compile と formatNospaceErrors の統合テスト
-// ----------------------------------------------------------------------------
-
 describe('compile + formatNospaceErrors 統合', () => {
   it('コンパイルエラーを formatErrorEntries で整形できる', () => {
     const result = compile(INVALID_SYNTAX_SRC, 'ws', 'standard');
@@ -163,36 +146,14 @@ describe('compile + formatNospaceErrors 統合', () => {
     }
   });
 
-  it('エラーに行番号が含まれる場合 formatErrorEntries に行番号が出力される', () => {
-    // 行番号が付加されるエラーを含むコードを使用
-    const result = compile(INVALID_SYNTAX_SRC, 'ws', 'standard');
-    if (!result.success && result.errors.some((e) => e.line != null)) {
-      const formatted = formatErrorEntries(result.errors);
-      // 行番号付きエラーは ":N" の形式が含まれる
-      expect(formatted).toMatch(/:\d+/);
-    }
-    // line が undefined の場合も正常に動作する
-    if (!result.success) {
-      expect(() => formatErrorEntries(result.errors)).not.toThrow();
-    }
-  });
-
-  it('tryFormatNospaceErrorJson はコンパイルエラー JSON を整形できる', () => {
+  it('tryParseNospaceErrors はコンパイルエラー JSON をパースできる', () => {
     const result = compile(INVALID_SYNTAX_SRC, 'ws', 'standard');
     expect(result.success).toBe(false);
     if (!result.success) {
-      // compile() の戻り値を JSON 化して tryFormatNospaceErrorJson に渡す
-      const json = JSON.stringify(result);
-      const formatted = tryFormatNospaceErrorJson(json);
-      expect(formatted).not.toBeNull();
-      expect(typeof formatted).toBe('string');
+      expect(tryParseNospaceErrors(JSON.stringify(result))).not.toBeNull();
     }
   });
 });
-
-// ----------------------------------------------------------------------------
-// WasmWhitespaceVM (nospace ソースから構築)
-// ----------------------------------------------------------------------------
 
 describe('WasmWhitespaceVM (nospace ソースから構築)', () => {
   it('Hello World コードを実行して stdout に出力される', () => {
@@ -289,10 +250,6 @@ describe('WasmWhitespaceVM (nospace ソースから構築)', () => {
     ).toThrow();
   });
 });
-
-// ----------------------------------------------------------------------------
-// compile + WasmWhitespaceVM 統合テスト
-// ----------------------------------------------------------------------------
 
 describe('compile + WasmWhitespaceVM 統合', () => {
   it('nospace コードをコンパイルして WasmWhitespaceVM で実行できる', () => {

@@ -17,11 +17,4 @@ describe('createDefaultRequestIdGenerator', () => {
     expect(ids.size).toBe(3);
     for (const id of ids) expect(id.length).toBeGreaterThan(0);
   });
-
-  it('crypto 自体が無い場合もフォールバックする', () => {
-    // 引数に undefined を明示しても既定値（globalThis.crypto）にならないよう、空オブジェクト相当を渡す
-    const generate = createDefaultRequestIdGenerator({ randomUUID: undefined });
-
-    expect(typeof generate()).toBe('string');
-  });
 });

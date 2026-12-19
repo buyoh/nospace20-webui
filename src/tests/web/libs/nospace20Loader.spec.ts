@@ -10,7 +10,6 @@ describe('createNospace20Loader', () => {
     const loader = createNospace20Loader(async () => fakeModule);
 
     expect(() => loader.get()).toThrow('WASM not initialized');
-    expect(loader.isInitialized()).toBe(false);
   });
 
   it('初期化後は get でモジュールを返し、import は一度だけ呼ばれる', async () => {
@@ -36,7 +35,7 @@ describe('createNospace20Loader', () => {
     });
 
     await expect(loader.init()).rejects.toThrow('chunk load failed');
-    expect(loader.isInitialized()).toBe(false);
+    expect(() => loader.get()).toThrow('WASM not initialized');
 
     await loader.init();
 

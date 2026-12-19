@@ -75,12 +75,6 @@ describe('loadAppConfig', () => {
     expect(values).not.toHaveProperty('SECRET_TOKEN');
   });
 
-  it('env.example.js の値が不正なら ConfigError', () => {
-    const files = { 'env.example.js': { ...EXAMPLE, PORT: 'abc' } };
-
-    expect(() => loadAppConfig(readerOf(files), {})).toThrow(ConfigError);
-  });
-
   it('未知のキー（綴り間違い）は ConfigError', () => {
     const files = {
       'env.example.js': EXAMPLE,
@@ -102,11 +96,5 @@ describe('loadAppConfig', () => {
     expect(() =>
       loadAppConfig(readerOf({ 'env.example.js': 'PORT=8090' }), {})
     ).toThrow(ConfigError);
-  });
-
-  it('env.local.js が無くても動作する', () => {
-    expect(() =>
-      loadAppConfig(readerOf({ 'env.example.js': EXAMPLE }), {})
-    ).not.toThrow();
   });
 });

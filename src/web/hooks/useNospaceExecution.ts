@@ -32,10 +32,7 @@ import {
   useExecutionBackend,
   type BackendFactory,
 } from './useExecutionBackend';
-// Note: ServerExecutionBackend is dynamically imported for tree-shaking
-// import { WasmExecutionBackend } from '../services/WasmExecutionBackend';
 
-/** ExecutionBackend を生成するファクトリ関数（後方互換のため再エクスポート） */
 export type { BackendFactory };
 
 /** useNospaceExecution フックの返り値 */
@@ -68,14 +65,13 @@ export interface UseNospaceExecutionResult {
   compileOptionChoices: CompileOptionChoices;
 }
 
-/** デフォルトの BackendFactory（動的インポートを使用） */
+/** デフォルトの BackendFactory。backend 本体はツリーシェイクのため動的 import する */
 const defaultBackendFactory: BackendFactory = async (flavor: Flavor) => {
   if (flavor === 'websocket') {
     const { ServerExecutionBackend } =
       await import('../services/ServerExecutionBackend');
     return new ServerExecutionBackend();
   } else {
-    // WASM backend
     const { WasmExecutionBackend } =
       await import('../services/WasmExecutionBackend');
     return new WasmExecutionBackend();
@@ -108,7 +104,6 @@ export function useNospaceExecution(
   const compileCompletionCount = useAtomValue(compileCompletionCountAtom);
   const setCompileStatus = useSetAtom(compileStatusAtom);
 
-  // バックエンドのライフサイクル管理とイベント配線は useExecutionBackend に委譲
   const {
     backendRef,
     compileSession,
@@ -190,7 +185,6 @@ export function useNospaceExecution(
     handleStartFailure,
   ]);
 
-  /** コンパイル済みコードを実行する（Whitespace ターゲット時のみ） */
   const handleRunCompileOutput = useCallback(
     (compiledCode: string, stdinData?: string) => {
       const backend = backendRef.current;

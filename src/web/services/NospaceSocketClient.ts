@@ -65,18 +65,12 @@ export class NospaceSocketClient {
    * バックグラウンドで再接続が続いていた。
    * 解決策として、リスナーは socket 生成直後に一度だけ登録し、'connect' は永続リスナー 1 つで
    * 初回（resolve）と再接続（onReconnect）を分岐する。失敗時は socket を close する。
-   *
-   * @param handlers 受信イベントのコールバック
-   * @param timeoutMs 接続タイムアウト（デフォルト: 10000ms）
    */
   async connect(
     handlers: NospaceSocketEventHandlers,
     timeoutMs = 10000
   ): Promise<void> {
     const socket = this.socketFactory();
-    if (!socket) {
-      throw new Error('Failed to create Socket client');
-    }
     this.socket = socket;
 
     socket.on('nospace_stdout', handlers.onStdout);
@@ -120,12 +114,10 @@ export class NospaceSocketClient {
     });
   }
 
-  /** 接続済みかどうか */
   get connected(): boolean {
     return this.socket?.connected ?? false;
   }
 
-  /** 実行リクエストを送信 */
   emitRun(
     requestId: string,
     code: string,
@@ -140,7 +132,6 @@ export class NospaceSocketClient {
     });
   }
 
-  /** コンパイルリクエストを送信 */
   emitCompile(requestId: string, code: string, options: CompileOptions): void {
     this.requireConnected().emit('nospace_compile', {
       requestId,
@@ -149,17 +140,14 @@ export class NospaceSocketClient {
     });
   }
 
-  /** stdin データを送信 */
   emitStdin(sessionId: string, data: string): void {
     this.requireConnected().emit('nospace_stdin', { sessionId, data });
   }
 
-  /** kill リクエストを送信 */
   emitKill(sessionId: string): void {
     this.requireConnected().emit('nospace_kill', { sessionId });
   }
 
-  /** 接続を切断しリソースを解放 */
   close(): void {
     this.socket?.removeAllListeners();
     this.socket?.close();
@@ -167,7 +155,6 @@ export class NospaceSocketClient {
   }
 
   /**
-   * 接続中の socket を返す。未接続なら例外を投げる。
    * socket.io-client は未接続時の emit をバッファして再接続時に送信してしまう。
    * クライアントが結果を捨てた後でサーバ側でプロセスが走るのを防ぐため、未接続時は送信しない。
    */

@@ -8,32 +8,17 @@ import {
   ParsedCheckResult,
 } from '../../interfaces/CheckResultSchema';
 
-/**
- * JSON 文字列から check.json スキーマを解析
- *
- * @param json - JSON 文字列
- * @returns 解析結果。パース失敗時は null
- */
+/** JSON 文字列から check.json スキーマを解析する。パース失敗時は null */
 export function parseCheckResult(json: string): ParsedCheckResult | null {
   try {
     const obj = JSON.parse(json);
     const resultType = detectCheckResultType(obj);
-
-    if (resultType === 'unknown') {
-      return {
-        resultType: 'unknown',
-        schema: null,
-        rawJson: json,
-      };
-    }
-
     return {
       resultType,
-      schema: obj as CheckResultSchema,
+      schema: resultType === 'unknown' ? null : (obj as CheckResultSchema),
       rawJson: json,
     };
   } catch {
-    // JSON 構文エラー
     return null;
   }
 }
@@ -45,9 +30,6 @@ export function parseCheckResult(json: string): ParsedCheckResult | null {
  * 1. trace_hit_counts フィールドの有無（最優先）
  * 2. type フィールドの値
  * 3. 追加のフィールド（cases, stdin, stdout, contains, phase）
- *
- * @param obj - JSON.parse() した結果
- * @returns 判定された型
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function detectCheckResultType(obj: any): CheckResultType {
@@ -55,18 +37,14 @@ export function detectCheckResultType(obj: any): CheckResultType {
     return 'unknown';
   }
 
-  // 1. trace_hit_counts があれば success_trace
   if (Array.isArray(obj.trace_hit_counts)) {
     return 'success_trace';
   }
 
-  // 2. type フィールドで判定
   if (obj.type === 'success_io') {
-    // 2-1. cases 配列があれば success_io_multi
     if (Array.isArray(obj.cases)) {
       return 'success_io_multi';
     }
-    // 2-2. stdin/stdout があれば success_io_single
     if ('stdin' in obj && 'stdout' in obj) {
       return 'success_io_single';
     }
@@ -84,29 +62,12 @@ export function detectCheckResultType(obj: any): CheckResultType {
   return 'unknown';
 }
 
-/**
- * check.json スキーマを JSON 文字列に変換
- *
- * @param schema - 構造化スキーマ
- * @param pretty - 整形するか（デフォルト: true）
- * @returns JSON 文字列
- */
-export function serializeCheckResult(
-  schema: CheckResultSchema,
-  pretty: boolean = true
-): string {
-  if (pretty) {
-    return JSON.stringify(schema, null, 2);
-  }
-  return JSON.stringify(schema);
+/** check.json スキーマを整形した JSON 文字列に変換する */
+export function serializeCheckResult(schema: CheckResultSchema): string {
+  return JSON.stringify(schema, null, 2);
 }
 
-/**
- * check.json スキーマをバリデーション
- *
- * @param schema - 構造化スキーマ
- * @returns エラーメッセージ配列（問題なければ空配列）
- */
+/** check.json スキーマを検証し、エラーメッセージ配列を返す（問題なければ空配列） */
 export function validateCheckResult(schema: CheckResultSchema): string[] {
   const errors: string[] = [];
 
@@ -193,12 +154,7 @@ export function validateCheckResult(schema: CheckResultSchema): string[] {
   return errors;
 }
 
-/**
- * 空のスキーマを生成（新規作成時のデフォルト値）
- *
- * @param type - スキーマの型
- * @returns 初期化されたスキーマ（unknown の場合は null）
- */
+/** 新規作成時のデフォルトのスキーマ（unknown の場合は null） */
 export function createEmptySchema(
   type: CheckResultType
 ): CheckResultSchema | null {

@@ -68,9 +68,6 @@ export function useTestEditor(
     }
   };
 
-  /**
-   * ソースコードを更新
-   */
   const updateSource = (source: string) => {
     if (testCase) {
       setTestCase({ ...testCase, source });
@@ -78,9 +75,6 @@ export function useTestEditor(
     }
   };
 
-  /**
-   * check.json を更新
-   */
   const updateCheck = (check: string) => {
     if (testCase) {
       setTestCase({ ...testCase, check });
@@ -88,10 +82,7 @@ export function useTestEditor(
     }
   };
 
-  /**
-   * 保存
-   * @returns 保存に成功したか（失敗時はエラー atom に設定される）
-   */
+  /** 保存に成功したかを返す（失敗時はエラー atom に設定される） */
   const save = async (): Promise<boolean> => {
     if (!testCase || !isDirty) return false;
 
@@ -115,9 +106,8 @@ export function useTestEditor(
   };
 
   /**
-   * 新規作成（カテゴリ + ファイル名 + ソース + check）。
-   * 成功したら作成したテストを選択する。
-   * @returns 作成したテストのパス。失敗時は null（エラー atom に設定される）
+   * 新規作成し、成功したら作成したテストを選択する。
+   * 作成したテストのパスを返す。失敗時は null（エラー atom に設定される）
    */
   const create = async (params: {
     category: string;
@@ -150,14 +140,11 @@ export function useTestEditor(
     }
   };
 
-  /**
-   * 新規作成モードを開始（未保存の変更がある場合は確認する）
-   */
+  /** 新規作成モードを開始する（未保存の変更がある場合は確認する） */
   const startCreate = () => {
     if (!canDiscard()) return;
     setError(null);
     setIsCreateMode(true);
-    // 新規作成用の空のテストケースをセット
     setTestCase({
       path: '(new test case)',
       source: '',
@@ -166,9 +153,7 @@ export function useTestEditor(
     setIsDirty(false);
   };
 
-  /**
-   * 新規作成モードをキャンセル（入力済みの内容がある場合は確認する）
-   */
+  /** 新規作成モードをキャンセルする（入力済みの内容がある場合は確認する） */
   const cancelCreate = () => {
     if (!canDiscard()) return;
     setError(null);

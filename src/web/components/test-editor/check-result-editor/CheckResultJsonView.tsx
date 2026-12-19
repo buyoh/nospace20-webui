@@ -1,7 +1,7 @@
 import React from 'react';
 import { Textarea } from '../../common/Textarea';
 
-export interface CheckResultJsonViewProps {
+interface CheckResultJsonViewProps {
   value: string;
   onChange: (json: string) => void;
   errors?: string[];

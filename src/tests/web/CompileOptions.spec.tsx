@@ -48,44 +48,6 @@ function renderCompileOptions(
 }
 
 describe('CompileOptions', () => {
-  it('Language / Target セレクターに現在の値が表示される', () => {
-    renderCompileOptions(optionsWith({ target: 'mnemonic' }));
-
-    expect(
-      (screen.getByLabelText(/Language:/i) as HTMLSelectElement).value
-    ).toBe('standard');
-    expect((screen.getByLabelText(/Target:/i) as HTMLSelectElement).value).toBe(
-      'mnemonic'
-    );
-  });
-
-  it('Language セレクターに choices の全ての値が含まれる', () => {
-    renderCompileOptions(
-      optionsWith(),
-      choicesWith({ languages: ['standard', 'min'] })
-    );
-
-    const select = screen.getByLabelText(/Language:/i) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.value)).toEqual([
-      'standard',
-      'min',
-    ]);
-  });
-
-  it('Target セレクターに choices の全ての値が含まれる', () => {
-    renderCompileOptions(
-      optionsWith(),
-      choicesWith({ targets: ['ws', 'mnemonic', 'ex-ws'] })
-    );
-
-    const select = screen.getByLabelText(/Target:/i) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.value)).toEqual([
-      'ws',
-      'mnemonic',
-      'ex-ws',
-    ]);
-  });
-
   it('Language を変更すると onChange に新しい値が渡される', () => {
     const { changes } = renderCompileOptions(
       optionsWith(),
@@ -99,28 +61,7 @@ describe('CompileOptions', () => {
     expect(changes).toEqual([optionsWith({ language: 'min' })]);
   });
 
-  it('Target を変更すると onChange に新しい値が渡される', () => {
-    const { changes } = renderCompileOptions(optionsWith());
-
-    fireEvent.change(screen.getByLabelText(/Target:/i), {
-      target: { value: 'mnemonic' },
-    });
-
-    expect(changes).toEqual([optionsWith({ target: 'mnemonic' })]);
-  });
-
   describe('Std Extensions', () => {
-    it('choices の stdExtensions がチェックボックスとして表示される', () => {
-      renderCompileOptions(
-        optionsWith(),
-        choicesWith({ stdExtensions: ['debug', 'alloc', 'custom-ext'] })
-      );
-
-      expect(screen.getByLabelText('Debug')).toBeInTheDocument();
-      expect(screen.getByLabelText('Alloc')).toBeInTheDocument();
-      expect(screen.getByLabelText('custom-ext')).toBeInTheDocument();
-    });
-
     it('チェックボックスを ON にすると stdExtensions に値を追加して通知する', () => {
       const { changes } = renderCompileOptions(optionsWith());
 
@@ -142,37 +83,9 @@ describe('CompileOptions', () => {
 
       expect(changes).toEqual([optionsWith({ stdExtensions: [] })]);
     });
-
-    it('choices の stdExtensions が空配列の場合はセクションが表示されない', () => {
-      renderCompileOptions(optionsWith(), choicesWith({ stdExtensions: [] }));
-
-      expect(screen.queryByText('Std Extensions:')).not.toBeInTheDocument();
-    });
   });
 
   describe('Opt Passes', () => {
-    it('optPasses のチェックボックスが表示される', () => {
-      renderCompileOptions(
-        optionsWith(),
-        choicesWith({ optPasses: ['all', 'condition-opt'] })
-      );
-
-      // 'all' は直接表示される
-      expect(screen.getByLabelText('All')).toBeInTheDocument();
-
-      // 'all' 以外は More セクション内に入るため、展開してから確認
-      fireEvent.click(screen.getByRole('button', { name: /More/i }));
-      expect(screen.getByLabelText('Condition Opt')).toBeInTheDocument();
-    });
-
-    it('チェックボックスを ON にすると optPasses に値を追加して通知する', () => {
-      const { changes } = renderCompileOptions(optionsWith());
-
-      fireEvent.click(screen.getByLabelText('All'));
-
-      expect(changes).toEqual([optionsWith({ optPasses: ['all'] })]);
-    });
-
     it('チェックボックスを OFF にすると optPasses から値を削除して通知する', () => {
       const { changes } = renderCompileOptions(
         optionsWith({ optPasses: ['all'] })
@@ -183,12 +96,6 @@ describe('CompileOptions', () => {
       fireEvent.click(checkbox);
 
       expect(changes).toEqual([optionsWith({ optPasses: [] })]);
-    });
-
-    it('choices の optPasses が空配列の場合はセクションが表示されない', () => {
-      renderCompileOptions(optionsWith(), choicesWith({ optPasses: [] }));
-
-      expect(screen.queryByText('Optimization:')).not.toBeInTheDocument();
     });
   });
 

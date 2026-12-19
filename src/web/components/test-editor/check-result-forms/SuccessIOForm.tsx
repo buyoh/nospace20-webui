@@ -29,7 +29,6 @@ export const SuccessIOForm: React.FC<SuccessIOFormProps> = ({
   onChange,
   disabled,
 }) => {
-  // schema が真のソースなので、プロップから都度算出する
   const isSingleMode = !('cases' in schema);
 
   const handleModeChange = (single: boolean) => {

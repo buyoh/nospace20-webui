@@ -2,7 +2,7 @@ import React from 'react';
 import type { CheckResultType } from '../../../../interfaces/CheckResultSchema';
 import { Select } from '../../common/Select';
 
-export interface CheckResultTypeSelectorProps {
+interface CheckResultTypeSelectorProps {
   value: CheckResultType;
   onChange: (type: CheckResultType) => void;
   disabled?: boolean;

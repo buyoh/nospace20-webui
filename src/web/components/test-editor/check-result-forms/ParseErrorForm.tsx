@@ -35,7 +35,6 @@ export const ParseErrorForm: React.FC<ParseErrorFormProps> = ({
 
   const handleRemoveDetail = (index: number) => {
     const newContains = (schema.contains || []).filter((_, i) => i !== index);
-    // contains が空配列になった場合は undefined にする
     onChange({
       ...schema,
       contains: newContains.length > 0 ? newContains : undefined,

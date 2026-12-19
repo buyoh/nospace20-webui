@@ -31,7 +31,7 @@ const DEFAULTS_FILE = 'env.example.js';
 const LOCAL_FILE = 'env.local.js';
 
 /** 設定ファイル・環境変数で指定できるキーの一覧 */
-export const CONFIG_KEYS = [
+const CONFIG_KEYS = [
   'NODE_ENV',
   'VITE_APPLICATION_FLAVOR',
   'VITE_BASE_PATH',

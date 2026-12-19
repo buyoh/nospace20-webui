@@ -3,8 +3,7 @@ import type { OperationMode } from '../../stores/testEditorAtom';
 import './styles/OperationModeTabs.scss';
 
 /** OperationModeTabs の Props */
-export interface OperationModeTabsProps {
-  /** 選択中のモード */
+interface OperationModeTabsProps {
   mode: OperationMode;
   /** Test Editor タブを表示するか（websocket flavor のみ） */
   showTestEditor: boolean;

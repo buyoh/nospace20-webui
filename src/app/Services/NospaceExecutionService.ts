@@ -13,22 +13,20 @@ import {
   type OutputFlowControl,
   type SessionCallbacks,
 } from './NospaceSession';
+import { buildCompileArgs, buildRunArgs } from './NospaceCliArgs';
 import {
-  buildCompileArgs,
-  buildRunArgs,
-  isCliCompileTarget,
-} from './NospaceCliArgs';
-import type { RunOptions, CompileOptions } from '../../interfaces/NospaceTypes';
+  CLI_COMPILE_TARGETS,
+  type RunOptions,
+  type CompileOptions,
+} from '../../interfaces/NospaceTypes';
 
-// 既存の import 元（Controller・SocketFlowControl・テスト）を変えずに済むよう再エクスポートする
+// Controller・SocketFlowControl・テストが本モジュールから import するため再エクスポートする
 export type { FileSystem } from './TempSourceFileStore';
 export type {
   NospaceSession,
   SessionCallbacks,
   OutputFlowControl,
-  SessionStatus,
 } from './NospaceSession';
-export { ExecutionLimitError };
 
 /** プロセス生成の抽象 */
 export interface ProcessSpawner {
@@ -121,7 +119,7 @@ export class NospaceExecutionService {
   }
 
   /**
-   * Compile source code with nospace20
+   * nospace20 でコンパイルする。
    * @throws {ExecutionLimitError} 同時実行数の上限に達している場合
    */
   compile(
@@ -131,7 +129,7 @@ export class NospaceExecutionService {
     flowControl?: OutputFlowControl
   ): NospaceSession {
     // Validate compile target: ex-ws is WASM-only and not supported by CLI
-    if (!isCliCompileTarget(options.target)) {
+    if (!CLI_COMPILE_TARGETS.includes(options.target)) {
       return this.failSession(
         randomUUID(),
         `Unsupported compile target: ${options.target}\n`,
@@ -152,9 +150,6 @@ export class NospaceExecutionService {
     );
   }
 
-  /**
-   * Get session by ID
-   */
   getSession(sessionId: string): NospaceSession | undefined {
     return this.sessions.get(sessionId);
   }
@@ -186,9 +181,6 @@ export class NospaceExecutionService {
     clearTimeout(timer);
   }
 
-  /**
-   * Remove session from registry
-   */
   removeSession(sessionId: string): void {
     this.sessions.delete(sessionId);
   }
@@ -244,7 +236,6 @@ export class NospaceExecutionService {
 
     const sessionId = randomUUID();
 
-    // Write code to temporary file
     let tempFilePath: string;
     try {
       tempFilePath = this.tempFiles.write(sessionId, code, sourceExt);
@@ -257,7 +248,6 @@ export class NospaceExecutionService {
       );
     }
 
-    // Check if binary exists
     if (!this.fs.existsSync(binPath)) {
       releaseSlot();
       this.tempFiles.remove(tempFilePath);
@@ -268,7 +258,6 @@ export class NospaceExecutionService {
       );
     }
 
-    // Spawn process
     let process: ChildProcess;
     try {
       process = this.spawner.spawn(binPath, [...args, tempFilePath]);
@@ -287,7 +276,7 @@ export class NospaceExecutionService {
       process,
       callbacks,
       { timeoutMs: this.config.nospaceTimeout },
-      // finalize() から一度だけ呼ばれる。一時ファイルの削除 → 実行枠の解放の順（以前の cleanup と同じ）
+      // finalize() から一度だけ呼ばれる
       () => {
         this.tempFiles.remove(tempFilePath);
         releaseSlot();

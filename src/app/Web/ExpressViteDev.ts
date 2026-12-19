@@ -12,7 +12,6 @@ export async function bindViteDevToExpress(
   // Dynamic import because it is not used in production
   const Vite = await import('vite');
 
-  // TODO: Refactoring
   const cwd = process.cwd();
   const viteServer = await Vite.createServer({
     root: cwd,
@@ -20,8 +19,6 @@ export async function bindViteDevToExpress(
     server: {
       middlewareMode: true,
       watch: {
-        // usePolling: true,
-        // interval: 500,
         useFsEvents: true,
       },
     },
@@ -30,8 +27,6 @@ export async function bindViteDevToExpress(
 
   express.use('*', async (req, res) => {
     try {
-      const url = req.originalUrl;
-
       const html = await Fs.promises.readFile(
         Path.resolve(cwd, 'index.html'),
         'utf-8'
@@ -40,12 +35,10 @@ export async function bindViteDevToExpress(
       res
         .status(200)
         .set({ 'Content-Type': 'text/html' })
-        .end(await viteServer.transformIndexHtml(url, html));
+        .end(await viteServer.transformIndexHtml(req.originalUrl, html));
     } catch (e) {
       if (e instanceof Error) {
-        if (viteServer) {
-          viteServer.ssrFixStacktrace(e);
-        }
+        viteServer.ssrFixStacktrace(e);
         console.warn(e.stack);
         res.status(500).end(e.stack);
       }

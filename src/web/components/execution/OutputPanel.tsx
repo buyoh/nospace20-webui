@@ -5,7 +5,6 @@ import './styles/OutputPanel.scss';
 
 /** 出力パネル（stdout/stderr 表示）の Props */
 export interface OutputPanelProps {
-  /** 表示する出力 */
   entries: OutputEntry[];
   onClear: () => void;
 }
@@ -17,7 +16,6 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to bottom when new output arrives
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;

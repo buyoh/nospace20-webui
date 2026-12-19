@@ -5,7 +5,7 @@ import { TestEditorErrorBanner } from './TestEditorErrorBanner';
 import './styles/TestEditorPanel.scss';
 
 /** 編集中のテストケース */
-export interface EditingTestCase {
+interface EditingTestCase {
   path: string;
   source: string;
   check: string | null;
@@ -20,7 +20,7 @@ export interface TestCaseCreateParams {
 }
 
 /** TestEditorPanel の Props */
-export interface TestEditorPanelProps {
+interface TestEditorPanelProps {
   testCase: EditingTestCase | null;
   isDirty: boolean;
   isSaving: boolean;

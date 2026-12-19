@@ -13,7 +13,6 @@ export class ConfigError extends Error {
 /** サーバーアプリケーションの設定 */
 export interface AppConfig {
   production: boolean;
-  develop: boolean;
   httpPort: number;
   frontend: 'vite' | 'static';
   nospaceBinPath: string;
@@ -68,8 +67,7 @@ function requireInteger(
  * 空文字を許容するのは NOSPACE_TEST_DIR のみ（テスト管理 API を無効にする）。
  */
 export function parseAppConfig(env: ExpectedEnvVars): AppConfig {
-  const nodeEnv = requireString(env, 'NODE_ENV');
-  const production = nodeEnv === 'production';
+  const production = requireString(env, 'NODE_ENV') === 'production';
 
   const frontend = requireString(env, 'FRONTEND');
   if (frontend !== 'vite' && frontend !== 'static') {
@@ -86,7 +84,6 @@ export function parseAppConfig(env: ExpectedEnvVars): AppConfig {
 
   return {
     production,
-    develop: !production,
     httpPort: requireInteger(env, 'PORT', 1, 65535),
     frontend,
     nospaceBinPath: requireString(env, 'NOSPACE_BIN_PATH'),

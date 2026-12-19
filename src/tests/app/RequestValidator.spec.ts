@@ -1,7 +1,4 @@
-import {
-  RequestValidator,
-  readRequestId,
-} from '../../app/Controllers/RequestValidator';
+import { RequestValidator } from '../../app/Controllers/RequestValidator';
 
 const runPayload = (overrides: Record<string, unknown> = {}) => ({
   requestId: 'req-1',
@@ -198,13 +195,5 @@ describe('RequestValidator.parseStdin / parseKill', () => {
     expect(RequestValidator.parseStdin(undefined).ok).toBe(false);
     expect(RequestValidator.parseKill({}).ok).toBe(false);
     expect(RequestValidator.parseKill(null).ok).toBe(false);
-  });
-});
-
-describe('readRequestId', () => {
-  it('有効な requestId のみ返す', () => {
-    expect(readRequestId({ requestId: 'a' })).toBe('a');
-    expect(readRequestId({ requestId: 1 })).toBeNull();
-    expect(readRequestId(undefined)).toBeNull();
   });
 });

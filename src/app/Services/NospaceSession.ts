@@ -89,13 +89,11 @@ export class ProcessNospaceSession implements NospaceSession {
     process.stdout?.setEncoding?.('utf8');
     process.stderr?.setEncoding?.('utf8');
 
-    // Setup stdout handler
     process.stdout?.on('data', (data: string | Buffer) => {
       this.callbacks.onStdout(this.sessionId, data.toString());
       this.pauseIfCongested();
     });
 
-    // Setup stderr handler
     process.stderr?.on('data', (data: string | Buffer) => {
       this.callbacks.onStderr(this.sessionId, data.toString());
       this.pauseIfCongested();
@@ -114,7 +112,6 @@ export class ProcessNospaceSession implements NospaceSession {
     this.unsubscribeDrain =
       flowControl?.onDrain(() => this.resumeIfPossible()) ?? null;
 
-    // Setup close handler
     // BUG FIX: 'exit' イベントは stdio ストリームの読み取り完了を保証しない。
     // 'close' イベントは stdio が閉じた後に発火するため、全 stdout/stderr データの
     // 受信を保証できる。'exit' を使うとコンパイル出力が欠損し実行に失敗する原因になっていた。
@@ -132,7 +129,6 @@ export class ProcessNospaceSession implements NospaceSession {
       this.finalize(null, 'error');
     });
 
-    // Setup timeout
     this.timeoutHandle = setTimeout(() => {
       if (!this.finalized) {
         this.callbacks.onStderr(
@@ -171,7 +167,6 @@ export class ProcessNospaceSession implements NospaceSession {
     this.resumeStreams();
     this.process.kill('SIGTERM');
 
-    // Fallback to SIGKILL after 2 seconds
     this.killFallbackHandle = setTimeout(() => {
       this.killFallbackHandle = null;
       if (!this.finalized) {
@@ -201,7 +196,6 @@ export class ProcessNospaceSession implements NospaceSession {
     if (this.finalized) return;
     this.finalized = true;
     this._exitCode = code;
-    // Don't overwrite 'killed' status
     if (this._status !== 'killed') {
       this._status = status;
     }

@@ -4,24 +4,10 @@ import { getApplicationFlavor } from '../libs/env';
 /** 実行バックエンドの種別 */
 export type Flavor = 'wasm' | 'websocket';
 
-/** Determine available flavors */
-function getAvailableFlavors(): readonly Flavor[] {
-  const flavor = getApplicationFlavor();
-  if (flavor === 'websocket') {
-    return ['wasm', 'websocket'];
-  }
-  return ['wasm'];
-}
+/** 選択可能な flavor。テストで env を設定できるよう、初回アクセス時に求める */
+export const availableFlavorsAtom = atom<readonly Flavor[]>(() =>
+  getApplicationFlavor() === 'websocket' ? ['wasm', 'websocket'] : ['wasm']
+);
 
-/** List of available flavors (computed on first access) */
-export const availableFlavorsAtom = atom<readonly Flavor[]>(() => {
-  // Compute on first access to allow env setup in tests
-  return getAvailableFlavors();
-});
-
-/**
- * Currently selected flavor.
- * Default is determined by VITE_APPLICATION_FLAVOR environment variable.
- * Falls back to 'wasm' if not set.
- */
+/** 選択中の flavor。既定値は VITE_APPLICATION_FLAVOR（未設定なら 'wasm'） */
 export const flavorAtom = atom<Flavor>(getApplicationFlavor());

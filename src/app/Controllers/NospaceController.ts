@@ -23,7 +23,6 @@ export type FlowControlFactory = (socket: Socket) => OutputFlowControl;
 
 /** Socket.IO 接続ごとの Nospace 実行リクエストを処理するコントローラー */
 export class NospaceController {
-  private executionService: NospaceExecutionService;
   private registry = new SocketSessionRegistry();
 
   /**
@@ -31,12 +30,10 @@ export class NospaceController {
    * @param flowControlFactory 出力の混雑状況を判定する OutputFlowControl の生成関数
    */
   constructor(
-    executionService: NospaceExecutionService,
+    private readonly executionService: NospaceExecutionService,
     private readonly flowControlFactory: FlowControlFactory = (socket) =>
       new SocketFlowControl(socket)
-  ) {
-    this.executionService = executionService;
-  }
+  ) {}
 
   handleConnection(socket: Socket): void {
     // BUG FIX: socket.io はハンドラを process.nextTick から呼ぶため、ハンドラ内で例外が
@@ -267,7 +264,6 @@ export class NospaceController {
 
     const session = this.executionService.getSession(sessionId);
     if (session && session.status === 'running') {
-      // Add newline if not present
       const inputData = data.endsWith('\n') ? data : data + '\n';
       session.sendStdin(inputData);
     }

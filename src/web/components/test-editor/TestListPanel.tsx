@@ -5,7 +5,7 @@ import { Button } from '../common/Button';
 import './styles/TestListPanel.scss';
 
 /** TestListPanel のプロパティ */
-export interface TestListPanelProps {
+interface TestListPanelProps {
   tree: TestTreeNodeData[];
   selectedPath: string | null;
   isLoading: boolean;

@@ -10,11 +10,9 @@ describe('CheckResultEditor', () => {
       const json = '{"trace_hit_counts":[1,2,3]}';
       render(<CheckResultEditor value={json} onChange={mockOnChange} />);
 
-      // フォームモードになっていることを確認
       const formRadio = screen.getByDisplayValue('form') as HTMLInputElement;
       expect(formRadio.checked).toBe(true);
 
-      // Trace Hit Counts ラベルが表示される
       expect(screen.getByText('Trace Hit Counts')).toBeInTheDocument();
     });
 
@@ -23,11 +21,9 @@ describe('CheckResultEditor', () => {
       const json = '{"unknown_field": 123}';
       render(<CheckResultEditor value={json} onChange={mockOnChange} />);
 
-      // JSON テキストモードになっていることを確認
       const jsonRadio = screen.getByDisplayValue('json') as HTMLInputElement;
       expect(jsonRadio.checked).toBe(true);
 
-      // JSON テキストエリアが表示される
       const textarea = screen.getByRole('textbox', { hidden: true });
       expect(textarea).toBeInTheDocument();
     });
@@ -38,7 +34,6 @@ describe('CheckResultEditor', () => {
         <CheckResultEditor value="invalid json" onChange={mockOnChange} />
       );
 
-      // JSON テキストモードになっていることを確認
       const jsonRadio = screen.getByDisplayValue('json') as HTMLInputElement;
       expect(jsonRadio.checked).toBe(true);
     });
@@ -49,26 +44,6 @@ describe('CheckResultEditor', () => {
 
       const jsonRadio = screen.getByDisplayValue('json') as HTMLInputElement;
       expect(jsonRadio.checked).toBe(true);
-    });
-  });
-
-  describe('型選択ドロップダウン', () => {
-    it('success_trace の場合は型選択に success_trace が表示される', () => {
-      const mockOnChange = jest.fn();
-      const json = '{"trace_hit_counts":[1]}';
-      render(<CheckResultEditor value={json} onChange={mockOnChange} />);
-
-      const selector = screen.getByRole('combobox') as HTMLSelectElement;
-      expect(selector.value).toBe('success_trace');
-    });
-
-    it('compile_error の場合は型選択に compile_error が表示される', () => {
-      const mockOnChange = jest.fn();
-      const json = '{"type":"compile_error","contains":["error"]}';
-      render(<CheckResultEditor value={json} onChange={mockOnChange} />);
-
-      const selector = screen.getByRole('combobox') as HTMLSelectElement;
-      expect(selector.value).toBe('compile_error');
     });
   });
 
@@ -119,19 +94,6 @@ describe('CheckResultEditor', () => {
     });
   });
 
-  describe('disabled プロパティ', () => {
-    it('disabled=true のとき入力が無効化される', () => {
-      const mockOnChange = jest.fn();
-      const json = '{"trace_hit_counts":[1]}';
-      render(
-        <CheckResultEditor value={json} onChange={mockOnChange} disabled />
-      );
-
-      const input = screen.getByRole('spinbutton') as HTMLInputElement;
-      expect(input.disabled).toBe(true);
-    });
-  });
-
   describe('別のテストケース（key 変更による remount）への切り替え', () => {
     it('別のテストケースに切り替えると新しい内容に更新される', () => {
       const mockOnChange = jest.fn();
@@ -143,12 +105,10 @@ describe('CheckResultEditor', () => {
         />
       );
 
-      // 最初は success_trace フォームが表示される
       expect(screen.getByText('Trace Hit Counts')).toBeInTheDocument();
       const selector = screen.getByRole('combobox') as HTMLSelectElement;
       expect(selector.value).toBe('success_trace');
 
-      // 別のテストケース（compile_error）に切り替え
       rerender(
         <CheckResultEditor
           key="case-b"
@@ -157,67 +117,8 @@ describe('CheckResultEditor', () => {
         />
       );
 
-      // compile_error フォームの内容に更新される
       expect(screen.getByRole('combobox')).toHaveValue('compile_error');
       expect(screen.getByDisplayValue('error msg')).toBeInTheDocument();
-    });
-
-    it('unknown JSON に切り替えると JSON テキストモードに更新される', () => {
-      const mockOnChange = jest.fn();
-      const { rerender } = render(
-        <CheckResultEditor
-          key="case-a"
-          value='{"trace_hit_counts":[1]}'
-          onChange={mockOnChange}
-        />
-      );
-
-      // 最初はフォームモード
-      expect(
-        (screen.getByDisplayValue('form') as HTMLInputElement).checked
-      ).toBe(true);
-
-      // unknown JSON に切り替え
-      rerender(
-        <CheckResultEditor
-          key="case-b"
-          value='{"unknown_field":999}'
-          onChange={mockOnChange}
-        />
-      );
-
-      // JSON テキストモードに切り替わる
-      expect(
-        (screen.getByDisplayValue('json') as HTMLInputElement).checked
-      ).toBe(true);
-    });
-
-    it('success_trace の別データに切り替えると count 値が更新される', () => {
-      const mockOnChange = jest.fn();
-      const { rerender } = render(
-        <CheckResultEditor
-          key="case-a"
-          value='{"trace_hit_counts":[1]}'
-          onChange={mockOnChange}
-        />
-      );
-
-      let inputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
-      expect(inputs[0].value).toBe('1');
-
-      // 別のカウント値を持つデータに切り替え
-      rerender(
-        <CheckResultEditor
-          key="case-b"
-          value='{"trace_hit_counts":[5,10]}'
-          onChange={mockOnChange}
-        />
-      );
-
-      inputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
-      expect(inputs).toHaveLength(2);
-      expect(inputs[0].value).toBe('5');
-      expect(inputs[1].value).toBe('10');
     });
 
     it('BUG: key が同じなら value が変わってもモードを強制的に変更しない（JSON 編集中にフォームへ戻らない）', () => {

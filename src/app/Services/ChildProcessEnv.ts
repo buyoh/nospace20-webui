@@ -6,24 +6,12 @@ import type { ProcessSpawner } from './NospaceExecutionService';
  * nospace20 はパス指定で起動され、引数のファイルと標準入出力だけを扱うため、
  * ロケールと panic 調査用の変数以外（PATH, HOME を含む）は渡さない。
  */
-export const CHILD_PROCESS_ENV_ALLOWLIST = [
+const CHILD_PROCESS_ENV_ALLOWLIST = [
   'LANG',
   'LC_ALL',
   'LC_CTYPE',
   'RUST_BACKTRACE',
 ] as const;
-
-/** 許可リストにあり、値が定義されている環境変数だけを取り出す */
-export function buildChildProcessEnv(
-  source: Readonly<NodeJS.ProcessEnv>
-): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const key of CHILD_PROCESS_ENV_ALLOWLIST) {
-    const value = source[key];
-    if (value !== undefined) env[key] = value;
-  }
-  return env;
-}
 
 /**
  * 子プロセスに許可リストの環境変数だけを渡す ProcessSpawner を生成する。
@@ -39,7 +27,10 @@ export function createProcessSpawner(
   env: Readonly<NodeJS.ProcessEnv> = process.env,
   spawnFn: typeof spawn = spawn
 ): ProcessSpawner {
-  const childEnv = buildChildProcessEnv(env);
+  const childEnv: NodeJS.ProcessEnv = {};
+  for (const key of CHILD_PROCESS_ENV_ALLOWLIST) {
+    if (env[key] !== undefined) childEnv[key] = env[key];
+  }
   return {
     spawn: (command, args) => spawnFn(command, args, { env: childEnv }),
   };

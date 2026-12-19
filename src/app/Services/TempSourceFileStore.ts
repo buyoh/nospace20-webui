@@ -9,7 +9,7 @@ export interface FileSystem {
 }
 
 /** 一時ファイルを置く既定のディレクトリ */
-export const DEFAULT_TEMP_DIR = './tmp';
+const DEFAULT_TEMP_DIR = './tmp';
 
 /** 実行するソースコードを一時ファイルとして書き出し、後始末するストア */
 export class TempSourceFileStore {

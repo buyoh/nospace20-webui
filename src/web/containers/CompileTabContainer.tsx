@@ -2,10 +2,7 @@ import React from 'react';
 import { useAtom } from 'jotai';
 import { compileOptionsAtom } from '../stores/optionsAtom';
 import { whitespaceDisplayModeAtom } from '../stores/compileOutputAtom';
-import {
-  CompileOptions,
-  type CompileOptionsProps,
-} from '../components/execution/CompileOptions';
+import { CompileOptions } from '../components/execution/CompileOptions';
 import { CompileOutputPanel } from '../components/execution/CompileOutputPanel';
 import { ExecutionControls } from '../components/execution/ExecutionControls';
 import type { UseNospaceExecutionResult } from '../hooks/useNospaceExecution';
@@ -19,10 +16,6 @@ export interface CompileTabContainerProps {
   /** コンパイル出力パネルの折りたたみ状態（タブを切り替えても保持するためシェルが持つ） */
   compileOutputCollapsed: boolean;
   onToggleCompileOutput: () => void;
-  /** テスト・DI 用: 子コンポーネントの差し替え */
-  components?: {
-    CompileOptions?: React.ComponentType<CompileOptionsProps>;
-  };
 }
 
 /** Compile タブ: コンパイルオプション・コンパイル操作・コンパイル出力 */
@@ -31,16 +24,13 @@ export const CompileTabContainer: React.FC<CompileTabContainerProps> = ({
   statusBar,
   compileOutputCollapsed,
   onToggleCompileOutput,
-  components,
 }) => {
-  const { CompileOptions: CompileOptionsImpl = CompileOptions } =
-    components ?? {};
   const [compileOptions, setCompileOptions] = useAtom(compileOptionsAtom);
   const [displayMode, setDisplayMode] = useAtom(whitespaceDisplayModeAtom);
 
   return (
     <>
-      <CompileOptionsImpl
+      <CompileOptions
         options={compileOptions}
         onChange={setCompileOptions}
         choices={execution.compileOptionChoices}
@@ -55,7 +45,6 @@ export const CompileTabContainer: React.FC<CompileTabContainerProps> = ({
       />
       <CompileOutputPanel
         compileOutput={execution.compileOutput}
-        isRunning={execution.isRunning}
         collapsed={compileOutputCollapsed}
         onToggleCollapse={onToggleCompileOutput}
         displayMode={displayMode}

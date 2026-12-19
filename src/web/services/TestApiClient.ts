@@ -16,17 +16,12 @@ export function encodeTestPath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/');
 }
 
-/**
- * テスト管理APIのクライアント
- */
+/** テスト管理APIのクライアント */
 export class TestApiClient {
   constructor(
     private readonly fetchFn: FetchFn = (input, init) => fetch(input, init)
   ) {}
 
-  /**
-   * テストツリーを取得
-   */
   async fetchTree(): Promise<TestTreeResponse> {
     const response = await this.fetchFn('/api/tests', {
       method: 'GET',
@@ -42,9 +37,6 @@ export class TestApiClient {
     return response.json();
   }
 
-  /**
-   * テストケースの詳細を取得
-   */
   async fetchTestCase(
     path: string,
     signal?: AbortSignal
@@ -64,9 +56,6 @@ export class TestApiClient {
     return response.json();
   }
 
-  /**
-   * テストケースを更新
-   */
   async updateTestCase(
     path: string,
     data: TestCaseUpdateRequest
@@ -84,9 +73,6 @@ export class TestApiClient {
     }
   }
 
-  /**
-   * テストケースを作成
-   */
   async createTestCase(data: TestCaseCreateRequest): Promise<void> {
     const response = await this.fetchFn('/api/tests', {
       method: 'POST',
@@ -102,5 +88,4 @@ export class TestApiClient {
   }
 }
 
-/** デフォルトインスタンス */
 export const testApiClient = new TestApiClient();

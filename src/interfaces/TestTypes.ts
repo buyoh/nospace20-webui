@@ -17,7 +17,6 @@ export interface TestTreeNode {
   name: string;
   /** テストルートからの相対パス */
   path: string;
-  /** ディレクトリ or テストケース */
   type: TestTreeNodeType;
   /** type=directory の場合のみ */
   children?: TestTreeNode[];

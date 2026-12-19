@@ -40,26 +40,6 @@ export function formatErrorEntries(errors: NospaceErrorEntry[]): string {
     .join('\n');
 }
 
-/**
- * 文字列を nospace エラー JSON としてパースし、整形されたメッセージを返す。
- *
- * パースに失敗した場合やエラーフォーマットに一致しない場合は null を返す。
- */
-export function tryFormatNospaceErrorJson(text: string): string | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-
-  if (!isNospaceErrorResult(parsed)) {
-    return null;
-  }
-
-  return formatErrorEntries(parsed.errors);
-}
-
 /** 値が NospaceErrorResult であるかを判定する型ガード */
 export function isNospaceErrorResult(
   value: unknown
@@ -78,9 +58,7 @@ export function isNospaceErrorResult(
 
 /**
  * 文字列を nospace エラー JSON としてパースし、NospaceErrorEntry[] を返す。
- *
  * パースに失敗した場合やエラーフォーマットに一致しない場合は null を返す。
- * バックエンドから送信される stderr が構造化エラーかどうかを判定するために使用する。
  */
 export function tryParseNospaceErrors(
   text: string
@@ -91,8 +69,5 @@ export function tryParseNospaceErrors(
   } catch {
     return null;
   }
-  if (!isNospaceErrorResult(parsed)) {
-    return null;
-  }
-  return parsed.errors;
+  return isNospaceErrorResult(parsed) ? parsed.errors : null;
 }

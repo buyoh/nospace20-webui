@@ -4,7 +4,7 @@ import { getNospaceVersion, getWebuiVersion } from '../../libs/env';
 import './styles/Header.scss';
 
 /** Header の Props */
-export interface HeaderProps {
+interface HeaderProps {
   /** 選択中の実行フレーバー */
   flavor: Flavor;
   /** 選択できる実行フレーバー（1 つだけなら切替を表示しない） */

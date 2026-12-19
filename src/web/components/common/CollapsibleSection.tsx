@@ -3,7 +3,6 @@ import './styles/CollapsibleSection.scss';
 
 /** CollapsibleSection の Props */
 interface CollapsibleSectionProps {
-  /** セクションタイトル */
   title: string;
   /** ルート要素に付与する追加クラス */
   className?: string;
@@ -15,7 +14,6 @@ interface CollapsibleSectionProps {
   onToggleCollapse?: () => void;
   /** ヘッダー右側に表示するアクション要素（ボタン等） */
   headerActions?: React.ReactNode;
-  /** セクション本体 */
   children: React.ReactNode;
 }
 

@@ -13,15 +13,9 @@ import './styles/EditorContainer.scss';
 
 /** EditorContainer の Props */
 interface EditorContainerProps {
-  /**
-   * テスト・DI 用: NospaceEditor コンポーネントの差し替え。
-   * 省略時はデフォルトの NospaceEditor を使用する。
-   */
+  /** テスト・DI 用: NospaceEditor の差し替え */
   NospaceEditorComponent?: typeof NospaceEditor;
-  /**
-   * テスト・DI 用: useTestEditor フックの差し替え。
-   * 省略時はデフォルトの useTestEditor を使用する。
-   */
+  /** テスト・DI 用: useTestEditor の差し替え */
   useTestEditorHook?: () => Pick<
     ReturnType<typeof useTestEditor>,
     'updateSource'
@@ -38,7 +32,6 @@ export const EditorContainer: React.FC<EditorContainerProps> = ({
   const compileErrors = useAtomValue(compileErrorsAtom);
   const { updateSource } = useTestEditorHook();
 
-  // テストエディタモードの場合、テストケースのソースを表示
   const isTestEditorMode = operationMode === 'test-editor';
   const displayValue = isTestEditorMode
     ? editingTestCase?.source || ''

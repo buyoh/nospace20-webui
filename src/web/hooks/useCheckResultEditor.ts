@@ -111,7 +111,6 @@ export function useCheckResultEditor(
   );
   const [isJsonValid, setIsJsonValid] = useState(initial.isJsonValid);
 
-  // 型変更ハンドラー
   const handleTypeChange = useCallback(
     (newType: CheckResultType) => {
       if (newType === 'unknown') {
@@ -120,7 +119,6 @@ export function useCheckResultEditor(
         return;
       }
 
-      // データがある場合は確認
       if (schema && resultType !== 'unknown') {
         if (
           !window.confirm(
@@ -147,7 +145,6 @@ export function useCheckResultEditor(
     [schema, resultType, onChange]
   );
 
-  // フォーム編集ハンドラー
   const handleFormChange = useCallback(
     (newSchema: CheckResultSchema) => {
       setSchema(newSchema);
@@ -163,7 +160,6 @@ export function useCheckResultEditor(
     [onChange]
   );
 
-  // JSON テキスト編集ハンドラー
   const handleJsonChange = useCallback(
     (newJson: string) => {
       setJsonText(newJson);
@@ -197,11 +193,6 @@ export function useCheckResultEditor(
     [onChange]
   );
 
-  // モード切り替えハンドラー
-  const handleModeChange = useCallback((newMode: 'form' | 'json') => {
-    setEditMode(newMode);
-  }, []);
-
   return {
     resultType,
     schema,
@@ -212,6 +203,6 @@ export function useCheckResultEditor(
     handleTypeChange,
     handleFormChange,
     handleJsonChange,
-    handleModeChange,
+    handleModeChange: setEditMode,
   };
 }

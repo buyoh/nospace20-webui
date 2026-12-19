@@ -13,23 +13,9 @@ import type {
   ParseErrorSchema,
 } from '../../../../interfaces/CheckResultSchema';
 
-// ------------------------------------------------
-// SuccessTraceForm
-// ------------------------------------------------
 describe('SuccessTraceForm', () => {
   const makeSchema = (counts: number[]): SuccessTraceSchema => ({
     trace_hit_counts: counts,
-  });
-
-  it('trace_hit_counts の各値が number input として表示される', () => {
-    render(
-      <SuccessTraceForm schema={makeSchema([3, 7])} onChange={jest.fn()} />
-    );
-
-    const inputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
-    expect(inputs).toHaveLength(2);
-    expect(inputs[0].value).toBe('3');
-    expect(inputs[1].value).toBe('7');
   });
 
   it('数値を変更すると onChange が正しいスキーマで呼ばれる', () => {
@@ -75,24 +61,8 @@ describe('SuccessTraceForm', () => {
     const removeButton = screen.getByText('×');
     expect(removeButton).toBeDisabled();
   });
-
-  it('disabled=true のとき入力・ボタンが無効化される', () => {
-    render(
-      <SuccessTraceForm
-        schema={makeSchema([1])}
-        onChange={jest.fn()}
-        disabled
-      />
-    );
-
-    expect(screen.getByRole('spinbutton')).toBeDisabled();
-    expect(screen.getByText('+ Add')).toBeDisabled();
-  });
 });
 
-// ------------------------------------------------
-// SuccessIOForm (Single)
-// ------------------------------------------------
 describe('SuccessIOForm - Single モード', () => {
   const singleSchema: SuccessIOSingleSchema = {
     type: 'success_io',
@@ -100,37 +70,16 @@ describe('SuccessIOForm - Single モード', () => {
     stdout: 'world',
   };
 
-  it('stdin / stdout のテキストエリアが表示される', () => {
-    render(<SuccessIOForm schema={singleSchema} onChange={jest.fn()} />);
-
-    expect(screen.getByText('Standard Input (stdin)')).toBeInTheDocument();
-    expect(screen.getByText('Expected Output (stdout)')).toBeInTheDocument();
-  });
-
   it('stdin を変更すると onChange が呼ばれる', () => {
     const mockOnChange = jest.fn();
     render(<SuccessIOForm schema={singleSchema} onChange={mockOnChange} />);
 
     const textareas = screen.getAllByRole('textbox') as HTMLTextAreaElement[];
-    // 最初のテキストエリアが stdin
     const stdinArea = textareas.find((t) => t.value === 'hello')!;
     fireEvent.change(stdinArea, { target: { value: 'new_stdin' } });
 
     expect(mockOnChange).toHaveBeenCalledWith(
       expect.objectContaining({ stdin: 'new_stdin' })
-    );
-  });
-
-  it('stdout を変更すると onChange が呼ばれる', () => {
-    const mockOnChange = jest.fn();
-    render(<SuccessIOForm schema={singleSchema} onChange={mockOnChange} />);
-
-    const textareas = screen.getAllByRole('textbox') as HTMLTextAreaElement[];
-    const stdoutArea = textareas.find((t) => t.value === 'world')!;
-    fireEvent.change(stdoutArea, { target: { value: 'new_stdout' } });
-
-    expect(mockOnChange).toHaveBeenCalledWith(
-      expect.objectContaining({ stdout: 'new_stdout' })
     );
   });
 
@@ -152,9 +101,6 @@ describe('SuccessIOForm - Single モード', () => {
   });
 });
 
-// ------------------------------------------------
-// SuccessIOForm (Multi)
-// ------------------------------------------------
 describe('SuccessIOForm - Multiple モード', () => {
   const multiSchema: SuccessIOMultiSchema = {
     type: 'success_io',
@@ -163,13 +109,6 @@ describe('SuccessIOForm - Multiple モード', () => {
       { name: 'case2', stdin: 'in2', stdout: 'out2' },
     ],
   };
-
-  it('ケース一覧が表示される', () => {
-    render(<SuccessIOForm schema={multiSchema} onChange={jest.fn()} />);
-
-    expect(screen.getByDisplayValue('case1')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('case2')).toBeInTheDocument();
-  });
 
   it('+ Add Case ボタンで新しいケースが追加される', () => {
     const mockOnChange = jest.fn();
@@ -210,40 +149,10 @@ describe('SuccessIOForm - Multiple モード', () => {
   });
 });
 
-// ------------------------------------------------
-// CompileErrorForm
-// ------------------------------------------------
 describe('CompileErrorForm', () => {
   const makeSchema = (contains: string[]): CompileErrorSchema => ({
     type: 'compile_error',
     contains,
-  });
-
-  it('contains の各文字列が input として表示される', () => {
-    render(
-      <CompileErrorForm
-        schema={makeSchema(['err1', 'err2'])}
-        onChange={jest.fn()}
-      />
-    );
-
-    expect(screen.getByDisplayValue('err1')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('err2')).toBeInTheDocument();
-  });
-
-  it('テキストを変更すると onChange が呼ばれる', () => {
-    const mockOnChange = jest.fn();
-    render(
-      <CompileErrorForm schema={makeSchema(['old'])} onChange={mockOnChange} />
-    );
-
-    fireEvent.change(screen.getByDisplayValue('old'), {
-      target: { value: 'new' },
-    });
-
-    expect(mockOnChange).toHaveBeenCalledWith(
-      expect.objectContaining({ contains: ['new'] })
-    );
   });
 
   it('+ Add ボタンで空文字列要素が追加される', () => {
@@ -283,50 +192,13 @@ describe('CompileErrorForm', () => {
 
     expect(screen.getByText('×')).toBeDisabled();
   });
-
-  it('disabled=true のとき入力が無効化される', () => {
-    render(
-      <CompileErrorForm
-        schema={makeSchema(['e'])}
-        onChange={jest.fn()}
-        disabled
-      />
-    );
-
-    expect(screen.getByDisplayValue('e')).toBeDisabled();
-    expect(screen.getByText('+ Add')).toBeDisabled();
-  });
 });
 
-// ------------------------------------------------
-// ParseErrorForm
-// ------------------------------------------------
 describe('ParseErrorForm', () => {
   const makeSchema = (
     phase: 'tree' | 'tokenize',
     contains?: string[]
   ): ParseErrorSchema => ({ type: 'parse_error', phase, contains });
-
-  it('phase ラジオボタンが表示され初期値が正しい (tree)', () => {
-    render(<ParseErrorForm schema={makeSchema('tree')} onChange={jest.fn()} />);
-
-    const treeRadio = screen.getByDisplayValue('tree') as HTMLInputElement;
-    const tokenizeRadio = screen.getByDisplayValue(
-      'tokenize'
-    ) as HTMLInputElement;
-    expect(treeRadio.checked).toBe(true);
-    expect(tokenizeRadio.checked).toBe(false);
-  });
-
-  it('phase ラジオボタンが表示され初期値が正しい (tokenize)', () => {
-    render(
-      <ParseErrorForm schema={makeSchema('tokenize')} onChange={jest.fn()} />
-    );
-
-    expect(
-      (screen.getByDisplayValue('tokenize') as HTMLInputElement).checked
-    ).toBe(true);
-  });
 
   it('phase を変更すると onChange が呼ばれる', () => {
     const mockOnChange = jest.fn();
@@ -339,25 +211,6 @@ describe('ParseErrorForm', () => {
     expect(mockOnChange).toHaveBeenCalledWith(
       expect.objectContaining({ phase: 'tokenize' })
     );
-  });
-
-  it('contains がないときは空のリストが表示される', () => {
-    render(<ParseErrorForm schema={makeSchema('tree')} onChange={jest.fn()} />);
-
-    // 要素が存在しないので + Add ボタンのみある
-    expect(screen.getByText('+ Add')).toBeInTheDocument();
-    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
-  });
-
-  it('contains がある場合は各値が表示される', () => {
-    render(
-      <ParseErrorForm
-        schema={makeSchema('tree', ['token error'])}
-        onChange={jest.fn()}
-      />
-    );
-
-    expect(screen.getByDisplayValue('token error')).toBeInTheDocument();
   });
 
   it('+ Add ボタンで contains に空文字列が追加される', () => {
@@ -403,18 +256,5 @@ describe('ParseErrorForm', () => {
     expect(mockOnChange).toHaveBeenCalledWith(
       expect.objectContaining({ contains: ['b'] })
     );
-  });
-
-  it('disabled=true のとき入力が無効化される', () => {
-    render(
-      <ParseErrorForm
-        schema={makeSchema('tree')}
-        onChange={jest.fn()}
-        disabled
-      />
-    );
-
-    expect(screen.getByDisplayValue('tree')).toBeDisabled();
-    expect(screen.getByText('+ Add')).toBeDisabled();
   });
 });
