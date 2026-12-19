@@ -1,0 +1,2 @@
+# wasm-bindgen が生成する nospace20 のバインディング（別リポジトリから配布されるため整形しない）
+src/web/libs/nospace20/nospace20*

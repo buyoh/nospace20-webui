@@ -191,11 +191,15 @@ describe('useExecutionBackend', () => {
     await waitFor(() => expect(fakeBackend.initCalled).toBe(true));
 
     act(() => {
-      fakeBackend.triggerOutput({ type: 'stdout', data: 'hello' });
+      fakeBackend.triggerOutput({
+        type: 'stdout',
+        data: 'hello',
+        timestamp: 0,
+      });
     });
 
     expect(store.get(outputEntriesAtom)).toEqual([
-      { type: 'stdout', data: 'hello' },
+      { type: 'stdout', data: 'hello', timestamp: 0 },
     ]);
   });
 

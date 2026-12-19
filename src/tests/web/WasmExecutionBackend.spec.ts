@@ -95,6 +95,7 @@ describe('WasmExecutionBackend', () => {
       language: 'standard',
       target: 'ws',
       stdExtensions: [],
+      optPasses: [],
     };
 
     it('コンパイル出力をそのまま stdout に出す（末尾改行を付加しない）', async () => {
@@ -126,6 +127,7 @@ describe('WasmExecutionBackend', () => {
       language: 'standard',
       target: 'ws',
       stdExtensions: [],
+      optPasses: [],
     };
 
     it('should handle Error instance', async () => {
@@ -178,6 +180,7 @@ describe('WasmExecutionBackend', () => {
       language: 'standard',
       target: 'ws',
       stdExtensions: [],
+      optPasses: [],
     };
     let compileErrors: any[];
 
@@ -357,6 +360,7 @@ describe('WasmExecutionBackend', () => {
         language: 'standard',
         target: 'ws',
         stdExtensions: ['debug', 'alloc'],
+        optPasses: [],
       };
       backend.compile('code', options);
       await flushAsync();
@@ -371,6 +375,7 @@ describe('WasmExecutionBackend', () => {
         language: 'standard',
         target: 'ws',
         stdExtensions: [],
+        optPasses: [],
       };
       backend.compile('code', options);
       await flushAsync();

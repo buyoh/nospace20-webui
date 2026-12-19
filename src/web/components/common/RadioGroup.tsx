@@ -11,7 +11,7 @@ interface RadioOption<T extends string> {
 interface RadioGroupProps<T extends string> {
   /** グループ名（HTML name 属性） */
   name: string;
-  options: RadioOption<T>[];
+  options: readonly RadioOption<T>[];
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;

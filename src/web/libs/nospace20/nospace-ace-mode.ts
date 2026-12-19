@@ -1,7 +1,22 @@
 import ace from 'ace-builds';
 
+/**
+ * ace の AMD 形式モジュール定義関数の最小限の型。
+ * ace-builds の型定義には `ace.define` が含まれないため, ここで補う。
+ */
+type AceModuleFactory = (
+  require: (name: string) => any,
+  exports: Record<string, unknown>
+) => void;
+type AceDefine = (
+  name: string,
+  deps: string[],
+  factory: AceModuleFactory
+) => void;
+const aceDefine = (ace as unknown as { define: AceDefine }).define;
+
 // nospace_highlight_rules.js の内容を ace.define でラップ
-ace.define(
+aceDefine(
   'ace/mode/nospace_highlight_rules',
   ['require', 'exports', 'ace/lib/oop', 'ace/mode/text_highlight_rules'],
   function (require, exports) {
@@ -9,7 +24,7 @@ ace.define(
     const TextHighlightRules =
       require('ace/mode/text_highlight_rules').TextHighlightRules;
 
-    const NospaceHighlightRules = function () {
+    const NospaceHighlightRules = function (this: any) {
       // regexp must not have capturing parentheses. Use (?:) instead.
       // regexps are ordered -> the first match is used
 
@@ -137,11 +152,11 @@ ace.define(
           },
           {
             token: 'keyword.operator.arithmetic.nospace',
-            regex: /[+\-*\/%]/,
+            regex: /[+\-*/%]/,
           },
           {
             token: 'keyword.operator.assignment.compound.nospace',
-            regex: /\+=|\-=|\*=|\/=|%=/,
+            regex: /\+=|-=|\*=|\/=|%=/,
           },
           {
             token: 'keyword.operator.assignment.nospace',
@@ -277,7 +292,7 @@ ace.define(
 );
 
 // nospace.js の内容を ace.define でラップ
-ace.define(
+aceDefine(
   'ace/mode/nospace',
   [
     'require',
@@ -292,12 +307,12 @@ ace.define(
     const NospaceHighlightRules =
       require('ace/mode/nospace_highlight_rules').NospaceHighlightRules;
 
-    const Mode = function () {
+    const Mode = function (this: any) {
       this.HighlightRules = NospaceHighlightRules;
       this.$behaviour = this.$defaultBehaviour;
     };
     oop.inherits(Mode, TextMode);
-    (function () {
+    (function (this: any) {
       this.blockComment = { start: '#', end: '#' };
       this.$id = 'ace/mode/nospace';
     }).call(Mode.prototype);

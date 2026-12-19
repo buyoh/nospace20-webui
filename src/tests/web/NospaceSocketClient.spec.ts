@@ -296,7 +296,12 @@ describe('NospaceSocketClient', () => {
       await connectPromise;
 
       const code = 'nospace source';
-      const options = { language: 'standard' as const, target: 'ws' as const };
+      const options = {
+        language: 'standard' as const,
+        target: 'ws' as const,
+        stdExtensions: [],
+        optPasses: [],
+      };
 
       client.emitCompile('req-1', code, options);
 
@@ -315,6 +320,8 @@ describe('NospaceSocketClient', () => {
         client.emitCompile('req-1', 'code', {
           language: 'standard',
           target: 'ws',
+          stdExtensions: [],
+          optPasses: [],
         });
       }).toThrow('Socket not connected');
     });

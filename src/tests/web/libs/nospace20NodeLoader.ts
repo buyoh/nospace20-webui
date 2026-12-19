@@ -24,7 +24,7 @@ import type {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const bgJs = require('../../../web/libs/nospace20/nospace20_bg.js') as Record<
   string,
-  unknown
+  WebAssembly.ImportValue
 >;
 
 // WASM バイナリを同期読み込みしてインスタンス化

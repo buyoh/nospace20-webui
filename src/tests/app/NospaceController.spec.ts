@@ -486,6 +486,8 @@ describe('NospaceController', () => {
       const options: CompileOptions = {
         language: 'standard',
         target: 'ws',
+        stdExtensions: [],
+        optPasses: [],
       };
 
       socket.trigger('nospace_compile', {

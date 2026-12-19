@@ -130,7 +130,12 @@ describe('ServerExecutionBackend', () => {
       await connectBackend(backend, fakeSocket, listeners);
 
       const code = 'nospace source';
-      const options = { language: 'standard' as const, target: 'ws' as const };
+      const options = {
+        language: 'standard' as const,
+        target: 'ws' as const,
+        stdExtensions: [],
+        optPasses: [],
+      };
 
       backend.compile(code, options);
 

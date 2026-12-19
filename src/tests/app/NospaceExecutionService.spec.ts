@@ -571,6 +571,8 @@ describe('NospaceExecutionService', () => {
     const compileOptions: CompileOptions = {
       language: 'standard',
       target: 'ws',
+      stdExtensions: [],
+      optPasses: [],
     };
 
     it('compile で正しいコマンドライン引数を構築する', () => {
@@ -610,7 +612,12 @@ describe('NospaceExecutionService', () => {
 
       const session = service.compile(
         'code',
-        { language: 'standard', target: 'ex-ws' },
+        {
+          language: 'standard',
+          target: 'ex-ws',
+          stdExtensions: [],
+          optPasses: [],
+        },
         {
           onStdout: jest.fn(),
           onStderr,
