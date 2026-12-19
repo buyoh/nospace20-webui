@@ -42,6 +42,11 @@ const wasmInstance = new WebAssembly.Instance(wasmModule, {
 (bgJs.__wbg_set_wasm as (val: WebAssembly.Exports) => void)(
   wasmInstance.exports
 );
+// BUG FIX: wasm-bindgen の更新で JS 値の受け渡しが heap object 方式から externref テーブル方式に
+// 変わり, インスタンス化後に __wbindgen_start()（内部で externref テーブルを初期化）の呼び出しが
+// 必須になった。呼ばないと戻り値が正しく取り出せず compile/parse の結果が壊れる（success が null 等）。
+// 解決策として, nospace20.js と同様に start 関数があれば呼び出す。
+(wasmInstance.exports.__wbindgen_start as (() => void) | undefined)?.();
 
 export const WasmWhitespaceVM =
   bgJs.WasmWhitespaceVM as typeof WasmWhitespaceVMType;
